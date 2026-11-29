@@ -57,6 +57,8 @@ fun ActivationScreen(status: Protection.Status, onChanged: () -> Unit) {
         roleRefused = r.resultCode != Activity.RESULT_OK && !Protection.callRoleHeld(ctx)
         onChanged()
     }
+    val phonePermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { onChanged() }
+    val dialerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { onChanged() }
     val storageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onChanged() }
     val vpnLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) Protection.startFirewall(ctx)
@@ -115,7 +117,36 @@ fun ActivationScreen(status: Protection.Status, onChanged: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Ouvrir l'accessibilité") }
         }
 
-        if (status.callFilterSupported) {
+        StepCard(
+            n++, "Autorisations du téléphone",
+            "Appels, contacts, journal d'appels et cartes SIM : nécessaires pour la fiche appelant et l'appli Téléphone CFC.",
+            status.phonePerms
+        ) {
+            Button(onClick = { phonePermLauncher.launch(sn.cfc.sunuguard.telecom.PhoneAccounts.phonePermissions) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Autoriser") }
+        }
+
+        StepCard(
+            n++, "Appli Téléphone CFC (par défaut)",
+            "CFC-Shield affiche la fiche de sécurité de chaque appel en plein écran, avant que vous ne décrochiez. " +
+                "Testez d'abord sur un téléphone de laboratoire ; vous pouvez revenir à l'ancienne appli dans Applis par défaut → Téléphone.",
+            status.dialer,
+            steps = listOf(
+                "Touchez le bouton, puis choisissez « CFC-Shield » comme appli Téléphone.",
+                "Si rien n'apparaît : Paramètres → Applications → Applis par défaut → Téléphone → CFC-Shield."
+            )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    sn.cfc.sunuguard.telecom.PhoneAccounts.defaultDialerRequestIntent(ctx)?.let { dialerLauncher.launch(it) }
+                        ?: ctx.safeStart(Protection.defaultAppsIntent())
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Définir comme appli Téléphone") }
+                OutlinedButton(onClick = { ctx.safeStart(Protection.defaultAppsIntent()) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Ouvrir les applis par défaut") }
+            }
+        }
+
+        if (status.callFilterSupported && !status.dialer) {
             StepCard(
                 n++, "Filtre d'appels",
                 "Désigne CFC-Shield comme « appli d'identification de l'appelant et anti-spam ».",

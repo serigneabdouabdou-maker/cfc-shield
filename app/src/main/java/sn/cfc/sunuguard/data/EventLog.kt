@@ -12,7 +12,7 @@ data class ShieldEvent(
     val title: String,
     val detail: String
 ) {
-    enum class Kind { INTRUSION, APP, CALL, NETWORK, SYSTEM, FILE, LINK }
+    enum class Kind { INTRUSION, APP, CALL, NETWORK, SYSTEM, FILE, LINK, PRIVACY }
     enum class Severity { INFO, WARN, DANGER }
 }
 
@@ -20,7 +20,7 @@ data class ShieldEvent(
 object EventLog {
     private const val PREFS = "cfc_shield_events"
     private const val KEY = "events"
-    private const val MAX = 200
+    private const val MAX = 1000
 
     @Synchronized
     fun add(ctx: Context, kind: ShieldEvent.Kind, severity: ShieldEvent.Severity, title: String, detail: String) {

@@ -49,6 +49,7 @@ class SunuAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 val pkg = event.packageName?.toString() ?: return
                 if (pkg == packageName) return
+                if (isFullApp(pkg)) lastForeground = runCatching { auditor.labelOf(pkg) }.getOrDefault(pkg)
                 if (MoneyApps.isMoneyApp(this, pkg)) {
                     foregroundMoneyApp = pkg
                     foregroundAt = System.currentTimeMillis()
@@ -110,5 +111,7 @@ class SunuAccessibilityService : AccessibilityService() {
 
     companion object {
         @Volatile var instance: SunuAccessibilityService? = null
+        /** Nom de l'appli au premier plan (utilisé par l'anti-écoute). */
+        @Volatile var lastForeground: String? = null
     }
 }

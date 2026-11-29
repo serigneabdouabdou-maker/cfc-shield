@@ -80,6 +80,7 @@ object LinkAnalyzer {
         val path = url.lowercase().substringAfter(host, "")
 
         if (ScamDatabase.isScamDomain(host)) { score += 10; reasons += "site connu comme malveillant" }
+        if (sn.cfc.sunuguard.data.StalkerwareDb.isTrackerHost(host)) { score += 10; reasons += "serveur d'un logiciel de traque" }
 
         if (isOfficial(host)) {
             return LinkVerdict(url, host, if (score >= 7) LinkVerdict.Level.DANGER else LinkVerdict.Level.SAFE, reasons, score)

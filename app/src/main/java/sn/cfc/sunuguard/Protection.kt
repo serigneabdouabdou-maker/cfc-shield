@@ -28,23 +28,28 @@ object Protection {
         val battery: Boolean,
         val realtime: Boolean,
         val apkShield: Boolean,
-        val linkGuard: Boolean
+        val linkGuard: Boolean,
+        val dialer: Boolean,
+        val phonePerms: Boolean
     ) {
         val missing: Int
-            get() = listOf(notifications, accessibility, callFilter || !callFilterSupported, firewall, battery, apkShield, linkGuard).count { !it }
+            get() = listOf(notifications, accessibility, callFilter || !callFilterSupported, firewall, battery, apkShield, linkGuard,
+                dialer, phonePerms).count { !it }
         val complete: Boolean get() = missing == 0
     }
 
     fun status(ctx: Context) = Status(
         notifications = NotificationManagerCompat.from(ctx).areNotificationsEnabled(),
         accessibility = accessibilityEnabled(ctx),
-        callFilter = callRoleHeld(ctx),
+        callFilter = callRoleHeld(ctx) || sn.cfc.sunuguard.telecom.PhoneAccounts.isDefaultDialer(ctx),
         callFilterSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
         firewall = FirewallVpnService.running,
         battery = batteryExempt(ctx),
         realtime = ShieldService.running,
         apkShield = allFilesAccess(ctx),
-        linkGuard = linkGuardEnabled(ctx)
+        linkGuard = linkGuardEnabled(ctx),
+        dialer = sn.cfc.sunuguard.telecom.PhoneAccounts.isDefaultDialer(ctx),
+        phonePerms = sn.cfc.sunuguard.telecom.PhoneAccounts.hasPhonePermissions(ctx)
     )
 
     /** Bouclier anti-APK : accès aux fichiers téléchargés. */

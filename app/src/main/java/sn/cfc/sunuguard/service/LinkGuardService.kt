@@ -31,6 +31,7 @@ class LinkGuardService : NotificationListenerService() {
         super.onListenerConnected()
         running = true
         ScamDatabase.ensureLoaded(applicationContext)
+        sn.cfc.sunuguard.data.StalkerwareDb.ensureLoaded(applicationContext)
         EventLog.add(this, ShieldEvent.Kind.LINK, ShieldEvent.Severity.INFO,
             "Détecteur de liens activé", "Les liens reçus dans vos messages sont vérifiés.")
     }

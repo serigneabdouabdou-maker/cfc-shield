@@ -28,6 +28,8 @@ object ScamDatabase {
     private val userDomains = linkedSetOf<String>()
     // Domaines bloqués automatiquement par le détecteur de liens (liens piégés reçus)
     private val autoDomains = linkedSetOf<String>()
+    // Domaines issus des flux publics en ligne (URLhaus, hameçonnage) — voir ThreatFeeds
+    private val feedDomains = HashSet<String>()
 
     @Volatile private var loaded = false
 
@@ -54,15 +56,29 @@ object ScamDatabase {
                 o.optJSONArray("auto")?.let { a -> for (i in 0 until a.length()) autoDomains.add(a.optString(i)) }
             }
         }
+        loadFeeds(context)
         loaded = true
     }
+
+    /** Charge les listes téléchargées par ThreatFeeds (fichiers locaux). */
+    fun loadFeeds(context: Context) {
+        val dir = java.io.File(context.filesDir, "feeds")
+        val fresh = HashSet<String>()
+        listOf("urlhaus.txt", "phishing.txt").forEach { n ->
+            val f = java.io.File(dir, n)
+            if (f.exists()) runCatching { f.forEachLine { l -> val d = l.trim(); if (d.contains('.')) fresh += d } }
+        }
+        synchronized(this) { feedDomains.clear(); feedDomains.addAll(fresh) }
+    }
+
+    @Synchronized fun feedCount(): Int = feedDomains.size
 
     data class Stats(val numbers: Int, val domains: Int, val hashes: Int, val packages: Int)
 
     @Synchronized
     fun stats() = Stats(
         scamNumbers.size + userNumbers.size,
-        scamDomains.size + c2Hosts.size + userDomains.size + autoDomains.size,
+        scamDomains.size + c2Hosts.size + userDomains.size + autoDomains.size + feedDomains.size,
         badApkHashes.size,
         badPackages.size
     )
@@ -79,7 +95,7 @@ object ScamDatabase {
         synchronized(this) {
             var cur = h
             while (true) {
-                if (cur in scamDomains || cur in c2Hosts || cur in userDomains || cur in autoDomains) return true
+                if (cur in scamDomains || cur in c2Hosts || cur in userDomains || cur in autoDomains || cur in feedDomains) return true
                 val dot = cur.indexOf('.')
                 if (dot < 0) return false
                 cur = cur.substring(dot + 1)

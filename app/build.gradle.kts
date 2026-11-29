@@ -11,8 +11,8 @@ android {
         applicationId = "sn.cfc.sunuguard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.4-lab"
+        versionCode = 5
+        versionName = "0.5-lab"
     }
 
     buildTypes {
@@ -47,4 +47,7 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.activity:activity-compose:1.9.0")
+
+    // Analyse des numéros (pays, type de ligne) — Google libphonenumber, Apache 2.0
+    implementation("com.googlecode.libphonenumber:libphonenumber:8.13.50")
 }

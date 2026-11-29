@@ -64,6 +64,7 @@ class FirewallVpnService : VpnService() {
     private fun startVpn() {
         if (tun != null) return
         ScamDatabase.ensureLoaded(this)
+        sn.cfc.sunuguard.data.StalkerwareDb.ensureLoaded(this)
         upstream = findUpstreamDns()
 
         val configure = PendingIntent.getActivity(
@@ -129,7 +130,7 @@ class FirewallVpnService : VpnService() {
         val query = ip.payload
         val qname = Dns.questionName(query) ?: return
 
-        if (ScamDatabase.isScamDomain(qname)) {
+        if (ScamDatabase.isScamDomain(qname) || sn.cfc.sunuguard.data.StalkerwareDb.isTrackerHost(qname)) {
             val reply = Dns.nxdomain(query) ?: return
             write(out, Ipv4Udp.build(ip.dst, ip.src, 53, ip.srcPort, reply))
             onBlocked(qname)

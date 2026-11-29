@@ -15,11 +15,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /*
- * Design system « CFC-Shield » (référence UI/UX Pro Max : Trust & Authority, minimal, sombre).
- * Fond ardoise #0F172A, cartes #1E293B, bordures #334155, texte #F8FAFC / #94A3B8.
- * Couleur de marque : or #F59E0B (confiance). États sémantiques toujours accompagnés
- * d'une icône et d'un texte (la couleur n'est jamais le seul indicateur).
+ * Design system « CFC-Shield » aux couleurs de CFC — Cissé Family Company :
+ * bleu CFC (#0870B0 / logo #0884C0), rouge CFC (#D61F17, la flèche du logo), blanc.
+ * Mode clair par défaut (blanc), mode sombre bleu nuit. États sémantiques (vert = protégé,
+ * orange = attention, rouge = danger) toujours accompagnés d'une icône et d'un texte.
  */
+
+/** Couleurs de marque CFC, utilisables directement (logo, accents). */
+object CfcBrand {
+    val Blue = Color(0xFF0870B0)
+    val BlueBright = Color(0xFF0884C0)
+    val Red = Color(0xFFD61F17)
+    val White = Color(0xFFFFFFFF)
+}
 
 @Immutable
 data class StatusColors(
@@ -33,58 +41,62 @@ data class StatusColors(
 )
 
 private val DarkStatus = StatusColors(
-    safe = Color(0xFF22C55E), warn = Color(0xFFF97316), danger = Color(0xFFEF4444),
-    onStatus = Color(0xFF0F172A),
-    safeContainer = Color(0xFF0F2E1F), warnContainer = Color(0xFF3A2312), dangerContainer = Color(0xFF3B1418)
+    safe = Color(0xFF34D399), warn = Color(0xFFFB923C), danger = Color(0xFFFF5A52),
+    onStatus = Color(0xFF071324),
+    safeContainer = Color(0xFF0B2E24), warnContainer = Color(0xFF3A2312), dangerContainer = Color(0xFF3D1214)
 )
 
 private val LightStatus = StatusColors(
-    safe = Color(0xFF15803D), warn = Color(0xFFC2410C), danger = Color(0xFFB91C1C),
+    safe = Color(0xFF15803D), warn = Color(0xFFC2410C), danger = Color(0xFFD61F17),
     onStatus = Color(0xFFFFFFFF),
-    safeContainer = Color(0xFFDCFCE7), warnContainer = Color(0xFFFFEDD5), dangerContainer = Color(0xFFFEE2E2)
+    safeContainer = Color(0xFFE3F6EA), warnContainer = Color(0xFFFFEDD5), dangerContainer = Color(0xFFFDE8E7)
 )
 
-val LocalStatusColors = staticCompositionLocalOf { DarkStatus }
+val LocalStatusColors = staticCompositionLocalOf { LightStatus }
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFF59E0B),
-    onPrimary = Color(0xFF0F172A),
-    primaryContainer = Color(0xFF3B2A06),
-    onPrimaryContainer = Color(0xFFFDE68A),
-    secondary = Color(0xFFFBBF24),
-    onSecondary = Color(0xFF0F172A),
-    background = Color(0xFF0F172A),
-    onBackground = Color(0xFFF8FAFC),
-    surface = Color(0xFF0F172A),
-    onSurface = Color(0xFFF8FAFC),
-    surfaceVariant = Color(0xFF1E293B),
-    onSurfaceVariant = Color(0xFF94A3B8),
-    surfaceContainer = Color(0xFF1E293B),
-    surfaceContainerHigh = Color(0xFF273449),
-    outline = Color(0xFF334155),
-    outlineVariant = Color(0xFF273449),
-    error = Color(0xFFEF4444),
-    onError = Color(0xFF0F172A)
+    primary = Color(0xFF4FB0EC),
+    onPrimary = Color(0xFF04233A),
+    primaryContainer = Color(0xFF0B3A5C),
+    onPrimaryContainer = Color(0xFFCDE8FA),
+    secondary = Color(0xFFFF5A52),
+    onSecondary = Color(0xFF3A0705),
+    secondaryContainer = Color(0xFF4A1412),
+    onSecondaryContainer = Color(0xFFFFDAD6),
+    background = Color(0xFF071324),
+    onBackground = Color(0xFFF2F6FC),
+    surface = Color(0xFF071324),
+    onSurface = Color(0xFFF2F6FC),
+    surfaceVariant = Color(0xFF0F2238),
+    onSurfaceVariant = Color(0xFFA9B9CD),
+    surfaceContainer = Color(0xFF0F2238),
+    surfaceContainerHigh = Color(0xFF173252),
+    outline = Color(0xFF22406A),
+    outlineVariant = Color(0xFF173252),
+    error = Color(0xFFFF5A52),
+    onError = Color(0xFF3A0705)
 )
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFFB45309),
+    primary = CfcBrand.Blue,
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFFEF3C7),
-    onPrimaryContainer = Color(0xFF78350F),
-    secondary = Color(0xFFD97706),
+    primaryContainer = Color(0xFFE1F0FA),
+    onPrimaryContainer = Color(0xFF053A5C),
+    secondary = CfcBrand.Red,
     onSecondary = Color(0xFFFFFFFF),
-    background = Color(0xFFF8FAFC),
-    onBackground = Color(0xFF0F172A),
-    surface = Color(0xFFF8FAFC),
-    onSurface = Color(0xFF0F172A),
+    secondaryContainer = Color(0xFFFDE8E7),
+    onSecondaryContainer = Color(0xFF5C0A06),
+    background = Color(0xFFF5F8FC),
+    onBackground = Color(0xFF0D1B2C),
+    surface = Color(0xFFF5F8FC),
+    onSurface = Color(0xFF0D1B2C),
     surfaceVariant = Color(0xFFFFFFFF),
-    onSurfaceVariant = Color(0xFF475569),
+    onSurfaceVariant = Color(0xFF4A5B70),
     surfaceContainer = Color(0xFFFFFFFF),
-    surfaceContainerHigh = Color(0xFFF1F5F9),
-    outline = Color(0xFFE2E8F0),
-    outlineVariant = Color(0xFFF1F5F9),
-    error = Color(0xFFB91C1C),
+    surfaceContainerHigh = Color(0xFFEDF3FA),
+    outline = Color(0xFFD9E3EF),
+    outlineVariant = Color(0xFFEDF3FA),
+    error = CfcBrand.Red,
     onError = Color(0xFFFFFFFF)
 )
 

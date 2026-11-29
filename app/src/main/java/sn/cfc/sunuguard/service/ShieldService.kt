@@ -40,6 +40,7 @@ class ShieldService : Service() {
     private lateinit var handler: Handler
     private lateinit var auditor: SecurityAuditor
     private var apkWatcher: ApkWatcher? = null
+    private var micGuard: sn.cfc.sunuguard.privacy.MicGuard? = null
 
     private val settingsObserver by lazy {
         object : ContentObserver(handler) {
@@ -65,6 +66,9 @@ class ShieldService : Service() {
             checkAdmins()
             val w = apkWatcher
             if (w == null) startApkWatcher() else w.sweep()
+            if (sn.cfc.sunuguard.net.ThreatFeeds.isStale(this@ShieldService)) {
+                sn.cfc.sunuguard.net.ThreatFeeds.updateAsync(this@ShieldService)
+            }
             handler.postDelayed(this, 60_000L)
         }
     }
@@ -101,6 +105,7 @@ class ShieldService : Service() {
         }
         handler.postDelayed(periodic, 60_000L)
         handler.post { startApkWatcher() }
+        micGuard = sn.cfc.sunuguard.privacy.MicGuard(this, handler).also { it.start() }
     }
 
     /** Démarre le bouclier anti-APK dès que l'accès aux fichiers est accordé. */
@@ -133,6 +138,7 @@ class ShieldService : Service() {
     override fun onDestroy() {
         running = false
         apkWatcher?.stop()
+        micGuard?.stop()
         runCatching { contentResolver.unregisterContentObserver(settingsObserver) }
         runCatching { unregisterReceiver(packageReceiver) }
         handler.removeCallbacksAndMessages(null)

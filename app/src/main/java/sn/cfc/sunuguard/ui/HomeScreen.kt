@@ -42,7 +42,7 @@ fun HomeScreen(
     events: List<ShieldEvent>,
     onScan: () -> Unit,
     onOpenActivation: () -> Unit,
-    onOpenTab: (Int) -> Unit
+    onOpenTab: (tab: Int, sub: Int) -> Unit
 ) {
     val dangers = report?.dangers ?: 0
     val score = report?.score ?: lastScore
@@ -137,7 +137,21 @@ fun HomeScreen(
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 ModuleRow(
-                    Icons.Filled.Call, "Filtre d'appels",
+                    Icons.Filled.Call, "Appli Téléphone CFC",
+                    "Fiche appelant en direct : pays, opérateur, réputation",
+                    if (status.dialer) "Actif" else "Inactif",
+                    if (status.dialer) Level.SAFE else Level.WARN
+                ) { onOpenTab(1, 0) }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                ModuleRow(
+                    ShieldIcons.Mic, "Anti-écoute et anti-traque",
+                    "Micro pendant les appels, logiciels de traque, position",
+                    if (status.realtime) "Actif" else "Inactif",
+                    if (status.realtime) Level.SAFE else Level.WARN
+                ) { onOpenTab(2, 1) }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                ModuleRow(
+                    ShieldIcons.Block, "Filtre d'appels",
                     "Arnaques, numéros masqués, appels internationaux",
                     when {
                         !status.callFilterSupported -> "Non pris en charge"
@@ -145,28 +159,28 @@ fun HomeScreen(
                         else -> "Inactif"
                     },
                     if (status.callFilter) Level.SAFE else Level.WARN
-                ) { if (status.callFilter) onOpenTab(2) else onOpenActivation() }
+                ) { if (status.callFilter) onOpenTab(1, 2) else onOpenActivation() }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 ModuleRow(
                     ShieldIcons.Shield, "Bouclier anti-APK",
                     "Analyse les applis téléchargées avant installation",
                     if (status.apkShield) "Actif" else "Inactif",
                     if (status.apkShield) Level.SAFE else Level.WARN
-                ) { onOpenTab(4) }
+                ) { onOpenTab(2, 3) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 ModuleRow(
                     Icons.Filled.Search, "Détecteur de liens piégés",
                     "SMS, WhatsApp, Telegram : liens dangereux bloqués",
                     if (status.linkGuard) "Actif" else "Inactif",
                     if (status.linkGuard) Level.SAFE else Level.WARN
-                ) { onOpenTab(4) }
+                ) { onOpenTab(2, 3) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 ModuleRow(
                     Icons.Filled.Lock, "Pare-feu réseau",
                     "Coupe les sites piégés et les serveurs espions",
                     if (status.firewall) "Actif" else "Inactif",
                     if (status.firewall) Level.SAFE else Level.WARN
-                ) { onOpenTab(3) }
+                ) { onOpenTab(2, 2) }
             }
         }
 

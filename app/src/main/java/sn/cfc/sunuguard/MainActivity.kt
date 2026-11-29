@@ -1,5 +1,6 @@
 package sn.cfc.sunuguard
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -17,8 +18,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +43,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -51,14 +56,15 @@ import sn.cfc.sunuguard.audit.AuditReport
 import sn.cfc.sunuguard.audit.SecurityAuditor
 import sn.cfc.sunuguard.data.EventLog
 import sn.cfc.sunuguard.data.Prefs
+import sn.cfc.sunuguard.ui.AboutScreen
 import sn.cfc.sunuguard.ui.ActivationScreen
-import sn.cfc.sunuguard.ui.CallsScreen
+import sn.cfc.sunuguard.ui.CfcBrand
 import sn.cfc.sunuguard.ui.HomeScreen
+import sn.cfc.sunuguard.ui.JournalScreen
 import sn.cfc.sunuguard.ui.Level
-import sn.cfc.sunuguard.ui.NetworkScreen
-import sn.cfc.sunuguard.ui.ScanScreen
+import sn.cfc.sunuguard.ui.PhoneScreen
+import sn.cfc.sunuguard.ui.ProtectionScreen
 import sn.cfc.sunuguard.ui.ShieldIcons
-import sn.cfc.sunuguard.ui.ShieldScreen
 import sn.cfc.sunuguard.ui.ShieldTheme
 import sn.cfc.sunuguard.ui.StatusChip
 
@@ -66,12 +72,28 @@ class MainActivity : ComponentActivity() {
 
     /** Incrémenté à chaque retour dans l'appli : relit l'état réel des protections. */
     private var resumeTick by mutableIntStateOf(0)
+    /** Numéro reçu par « Composer » (tel:) à préremplir dans le clavier. */
+    private var dialRequest by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Protection.startRealtime(this)
-        setContent { ShieldTheme { ShieldRoot(resumeTick) } }
+        handleIntent(intent)
+        setContent {
+            ShieldTheme {
+                ShieldRoot(resumeTick, dialRequest) { dialRequest = null }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(i: Intent?) {
+        i?.getStringExtra(EXTRA_DIAL)?.let { dialRequest = it }
     }
 
     override fun onResume() {
@@ -79,16 +101,22 @@ class MainActivity : ComponentActivity() {
         resumeTick++
         Protection.startRealtime(this)
     }
+
+    companion object {
+        const val EXTRA_DIAL = "sn.cfc.sunuguard.DIAL"
+    }
 }
 
 private data class Tab(val label: String, val icon: ImageVector)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShieldRoot(resumeTick: Int) {
+private fun ShieldRoot(resumeTick: Int, dialRequest: String?, onDialUsed: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var tab by remember { mutableIntStateOf(0) }
+    var phoneSub by remember { mutableIntStateOf(0) }
+    var protectionSub by remember { mutableIntStateOf(0) }
     var showActivation by remember { mutableStateOf(false) }
     var localTick by remember { mutableIntStateOf(0) }
     var report by remember { mutableStateOf<AuditReport?>(null) }
@@ -97,6 +125,8 @@ private fun ShieldRoot(resumeTick: Int) {
     val tick = resumeTick + localTick
     val status = remember(tick) { Protection.status(ctx) }
     val events = remember(tick, report) { EventLog.all(ctx) }
+
+    LaunchedEffect(dialRequest) { if (dialRequest != null) { tab = 1; phoneSub = 0; showActivation = false } }
 
     val refresh: () -> Unit = {
         localTick++
@@ -120,10 +150,10 @@ private fun ShieldRoot(resumeTick: Int) {
 
     val tabs = listOf(
         Tab("Accueil", Icons.Filled.Home),
-        Tab("Analyse", Icons.Filled.Search),
-        Tab("Appels", Icons.Filled.Call),
-        Tab("Pare-feu", Icons.Filled.Lock),
-        Tab("Liens & APK", ShieldIcons.Shield)
+        Tab("Téléphone", Icons.Filled.Call),
+        Tab("Protection", ShieldIcons.ShieldCheck),
+        Tab("Journal", Icons.Filled.List),
+        Tab("À propos", Icons.Filled.Info)
     )
 
     Scaffold(
@@ -141,14 +171,23 @@ private fun ShieldRoot(resumeTick: Int) {
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (!showActivation) {
-                            Icon(ShieldIcons.ShieldCheck, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+                            Icon(ShieldIcons.ShieldCheck, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
                             Spacer(Modifier.width(10.dp))
                         }
                         Column {
-                            Text(if (showActivation) "Activation" else "CFC-Shield",
-                                style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-                            if (!showActivation) Text("Anti-intrusion · Laboratoire CFC",
-                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (showActivation) {
+                                Text("Activation", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                            } else {
+                                Text(
+                                    buildAnnotatedString {
+                                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)) { append("CFC") }
+                                        withStyle(SpanStyle(color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.Bold)) { append("-Shield") }
+                                    },
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                                Text("par ${CompanyInfo.COMPANY}", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                     }
                 },
@@ -175,7 +214,7 @@ private fun ShieldRoot(resumeTick: Int) {
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.onPrimary,
                                 indicatorColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
                                 unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -193,12 +232,13 @@ private fun ShieldRoot(resumeTick: Int) {
                     status, report, Prefs.lastScanScore(ctx), scanning, events,
                     onScan = scan,
                     onOpenActivation = { showActivation = true },
-                    onOpenTab = { tab = it }
+                    onOpenTab = { t, s -> tab = t; if (t == 1) phoneSub = s; if (t == 2) protectionSub = s }
                 )
-                1 -> ScanScreen(report, scanning, scan)
-                2 -> CallsScreen(status, tick) { showActivation = true }
-                3 -> NetworkScreen(status, tick, refresh)
-                else -> ShieldScreen(status, tick, { showActivation = true }, refresh)
+                1 -> PhoneScreen(status, tick, dialRequest, onDialUsed, refresh, phoneSub) { phoneSub = it }
+                2 -> ProtectionScreen(protectionSub, { protectionSub = it }, status, tick, report, scanning, scan,
+                    { showActivation = true }, refresh)
+                3 -> JournalScreen(tick)
+                else -> AboutScreen { showActivation = true }
             }
         }
     }

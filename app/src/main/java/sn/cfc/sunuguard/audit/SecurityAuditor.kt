@@ -232,6 +232,13 @@ class SecurityAuditor(private val context: Context) {
         var points = 0
 
         if (ScamDatabase.isBadPackage(pkg)) { points += 10; reasons += "paquet malveillant connu" }
+        sn.cfc.sunuguard.data.StalkerwareDb.ensureLoaded(context)
+        val tracker = sn.cfc.sunuguard.data.StalkerwareDb.byPackage(pkg)
+            ?: sn.cfc.sunuguard.privacy.PrivacyAuditor(context).certMatch(pkg)
+        if (tracker != null) {
+            points += if (tracker.isStalkerware) 10 else 5
+            reasons += (if (tracker.isStalkerware) "logiciel de traque connu" else "logiciel de surveillance") + " : ${tracker.name}"
+        }
         if (sideloaded) {
             val src = app.sourceDir
             if (src != null && ScamDatabase.isBadApkHash(sha256(src))) {

@@ -74,6 +74,10 @@ class ApkAnalyzer(private val context: Context) {
         // --- Indicateurs connus
         if (ScamDatabase.isBadApkHash(hash)) { score += 10; reasons += "empreinte identique à un malware connu" }
         if (ScamDatabase.isBadPackage(pkg)) { score += 10; reasons += "nom de paquet d'un malware connu ($pkg)" }
+        sn.cfc.sunuguard.data.StalkerwareDb.ensureLoaded(context)
+        sn.cfc.sunuguard.data.StalkerwareDb.byPackage(pkg)?.let {
+            score += if (it.isStalkerware) 10 else 5; reasons += "logiciel de traque connu : ${it.name}"
+        }
 
         // --- Capacités dangereuses déclarées
         val accessibility = info.services.orEmpty().any { it.permission == "android.permission.BIND_ACCESSIBILITY_SERVICE" }
