@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SunuGuard Lab</string>
+    <string name="accessibility_label">SunuGuard — Protection</string>
+    <string name="accessibility_description">Surveille l\'ouverture des applications d\'argent et alerte si une autre application contrôle l\'écran. SunuGuard ne pilote jamais vos applications ; il observe et vous prévient.</string>
+</resources>
