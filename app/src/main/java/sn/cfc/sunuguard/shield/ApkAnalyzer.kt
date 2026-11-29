@@ -169,20 +169,20 @@ class ApkAnalyzer(private val context: Context) {
         fun at(i: Int) = b[i].toInt() and 0xFF
         val sig4 = (at(0).toLong() shl 24) or (at(1).toLong() shl 16) or (at(2).toLong() shl 8) or at(3).toLong()
         return when {
-            sig4 == 0x89504E47 -> true                          // PNG
+            sig4 == 0x89504E47L -> true                          // PNG
             at(0) == 0xFF && at(1) == 0xD8 -> true              // JPEG
-            sig4 == 0x504B0304 -> true                          // ZIP
-            sig4 == 0x4F676753 -> true                          // OGG
-            sig4 == 0x52494646 -> true                          // RIFF (WebP, WAV)
+            sig4 == 0x504B0304L -> true                          // ZIP
+            sig4 == 0x4F676753L -> true                          // OGG
+            sig4 == 0x52494646L -> true                          // RIFF (WebP, WAV)
             at(0) == 0x49 && at(1) == 0x44 && at(2) == 0x33 -> true // MP3 (ID3)
             at(0) == 0xFF && (at(1) and 0xE0) == 0xE0 -> true   // MP3
             at(4) == 0x66 && at(5) == 0x74 && at(6) == 0x79 && at(7) == 0x70 -> true // MP4
-            sig4 == 0x00010000 || sig4 == 0x4F54544F -> true    // polices TTF / OTF
-            sig4 == 0x7F454C46 -> true                          // bibliothèque native ELF
-            sig4 == 0x1F8B0800 || (at(0) == 0x1F && at(1) == 0x8B) -> true // GZIP
+            sig4 == 0x00010000L || sig4 == 0x4F54544FL -> true    // polices TTF / OTF
+            sig4 == 0x7F454C46L -> true                          // bibliothèque native ELF
+            sig4 == 0x1F8B0800L || (at(0) == 0x1F && at(1) == 0x8B) -> true // GZIP
             at(0) == '{'.code || at(0) == '['.code || at(0) == '<'.code -> true // JSON / XML / HTML
-            sig4 == 0x53514C69 -> true                          // SQLite
-            sig4 == 0x556E6974 -> true                          // UnityFS (jeux Unity)
+            sig4 == 0x53514C69L -> true                          // SQLite
+            sig4 == 0x556E6974L -> true                          // UnityFS (jeux Unity)
             at(0) == 0xC6 && at(1) == 0x1F && at(2) == 0xBC && at(3) == 0x03 -> true // Hermes (React Native)
             else -> false
         }
