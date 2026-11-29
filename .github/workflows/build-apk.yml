@@ -1,0 +1,48 @@
+name: Build APK
+
+# Construit l'APK dans le cloud GitHub à chaque envoi de code,
+# et le publie en téléchargement (artifact + Release).
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Installer le SDK Android
+        uses: android-actions/setup-android@v3
+
+      - name: Générer le wrapper Gradle
+        run: gradle wrapper --gradle-version 8.7
+
+      - name: Construire l'APK (debug)
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Publier l'APK en artifact téléchargeable
+        uses: actions/upload-artifact@v4
+        with:
+          name: sunuguard-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Publier une Release avec l'APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: SunuGuard debug build ${{ github.run_number }}
+          files: app/build/outputs/apk/debug/app-debug.apk
