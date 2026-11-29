@@ -1,5 +1,6 @@
 package sn.cfc.sunuguard
 
+import android.app.role.RoleManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -16,10 +17,11 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import sn.cfc.sunuguard.audit.Finding
 import sn.cfc.sunuguard.audit.SecurityAuditor
+import sn.cfc.sunuguard.data.ScamDatabase
+import sn.cfc.sunuguard.net.ThreatIntel
 
 /**
  * Écran principal. UI construite en code (sans layout XML) pour un build minimal et robuste.
- * Affiche le résultat de l'audit et des raccourcis vers les réglages sensibles.
  */
 class MainActivity : AppCompatActivity() {
 
@@ -27,6 +29,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        ScamDatabase.ensureLoaded(applicationContext)
+        ThreatIntel.syncNow(applicationContext)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ActivityCompat.requestPermissions(
@@ -44,6 +49,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(gap(dp(12)))
 
         root.addView(button("🔍 Analyser le téléphone") { runAudit() })
+        root.addView(button("📞 Activer le filtre d'appels") { requestCallScreeningRole() })
         root.addView(button("⚙️ Réglages d'accessibilité") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
@@ -60,6 +66,19 @@ class MainActivity : AppCompatActivity() {
         setContentView(scroll)
 
         runAudit()
+    }
+
+    private fun requestCallScreeningRole() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val rm = getSystemService(RoleManager::class.java)
+            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
+                if (!rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
+                    startActivityForResult(
+                        rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), 2
+                    )
+                }
+            }
+        }
     }
 
     private fun runAudit() {
@@ -79,6 +98,8 @@ class MainActivity : AppCompatActivity() {
         }
         results.addView(text("Résultat de l'analyse", 17f, Typeface.BOLD, Color.BLACK))
         results.addView(text(scoreText, 16f, Typeface.BOLD, scoreColor))
+        val (nums, doms, hashes) = ScamDatabase.stats()
+        results.addView(text("Base de menaces : $nums numéros · $doms domaines · $hashes empreintes", 12f, Typeface.NORMAL, Color.GRAY))
         results.addView(gap(dp(10)))
         findings.forEach { addFinding(it) }
     }

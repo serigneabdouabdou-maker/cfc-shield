@@ -29,12 +29,24 @@ Objectif : détecter et prévenir les attaques de type cheval de Troie bancaire 
 5. Pour le service défensif : Réglages → Accessibilité → activer **SunuGuard**, puis ouvrir Wave
    pendant qu'un autre service d'accessibilité est actif : une alerte doit apparaître.
 
+## Ajouté en v0.2
+
+- **Filtre d'appels** (`service/CallFilterService.kt`) — bloque les numéros d'arnaque connus
+  (décision locale et instantanée). Activer via le bouton « Activer le filtre d'appels »
+  (rôle Call Screening, Android 10+).
+- **Base de menaces** (`data/ScamDatabase.kt`) — numéros, domaines, empreintes d'APK, serveurs C2 ;
+  démarre avec les menaces de l'affaire Wave, persistée hors connexion.
+- **Client en ligne** (`net/ThreatIntel.kt`) — met à jour la base et **signale** les menaces au
+  serveur. `BASE_URL` est à renseigner quand le backend existera ; sans lui, l'app marche en local.
+- **Alerte plein écran** (`AlertActivity.kt`) — interrompt l'utilisateur quand le service défensif
+  détecte une appli d'argent ouverte sous contrôle tiers : **bloque (alerte) + signale** en même temps.
+
 ## Prochaines étapes (feuille de route)
 
-- Filtre d'appels (CallScreeningService) + base de numéros d'arnaque.
 - Anti-phishing des liens + alerte « .apk téléchargé ».
 - Pare-feu réseau (VpnService local) + blocage des serveurs C2 connus.
-- Base de menaces en ligne + signalement communautaire.
+- Backend : API de la base de menaces + signalement communautaire.
+- Vérification d'empreinte des APK installés contre la base.
 
 ## Namespace
 
