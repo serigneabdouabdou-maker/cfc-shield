@@ -1,156 +1,202 @@
 package sn.cfc.sunuguard
 
-import android.app.role.RoleManager
-import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
-import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
-import android.view.Gravity
-import android.view.View
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
-import sn.cfc.sunuguard.audit.Finding
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import sn.cfc.sunuguard.audit.AuditReport
 import sn.cfc.sunuguard.audit.SecurityAuditor
-import sn.cfc.sunuguard.data.ScamDatabase
-import sn.cfc.sunuguard.net.ThreatIntel
+import sn.cfc.sunuguard.data.EventLog
+import sn.cfc.sunuguard.data.Prefs
+import sn.cfc.sunuguard.ui.ActivationScreen
+import sn.cfc.sunuguard.ui.CallsScreen
+import sn.cfc.sunuguard.ui.HomeScreen
+import sn.cfc.sunuguard.ui.Level
+import sn.cfc.sunuguard.ui.NetworkScreen
+import sn.cfc.sunuguard.ui.ScanScreen
+import sn.cfc.sunuguard.ui.ShieldIcons
+import sn.cfc.sunuguard.ui.ShieldTheme
+import sn.cfc.sunuguard.ui.StatusChip
 
-/**
- * Écran principal. UI construite en code (sans layout XML) pour un build minimal et robuste.
- */
-class MainActivity : AppCompatActivity() {
+class MainActivity : ComponentActivity() {
 
-    private lateinit var results: LinearLayout
+    /** Incrémenté à chaque retour dans l'appli : relit l'état réel des protections. */
+    private var resumeTick by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        ScamDatabase.ensureLoaded(applicationContext)
-        ThreatIntel.syncNow(applicationContext)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ActivityCompat.requestPermissions(
-                this, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1
-            )
-        }
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-        }
-
-        root.addView(text("SunuGuard Lab", 22f, Typeface.BOLD, Color.BLACK))
-        root.addView(text("Outil de sécurité — laboratoire", 13f, Typeface.NORMAL, Color.GRAY))
-        root.addView(gap(dp(12)))
-
-        root.addView(button("🔍 Analyser le téléphone") { runAudit() })
-        root.addView(button("📞 Activer le filtre d'appels") { requestCallScreeningRole() })
-        root.addView(button("⚙️ Réglages d'accessibilité") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        })
-        root.addView(button("🛡️ Réglages de sécurité") {
-            runCatching { startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
-        })
-        root.addView(gap(dp(12)))
-
-        results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(results)
-
-        val scroll = ScrollView(this)
-        scroll.addView(root)
-        setContentView(scroll)
-
-        runAudit()
+        enableEdgeToEdge()
+        Protection.startRealtime(this)
+        setContent { ShieldTheme { ShieldRoot(resumeTick) } }
     }
 
-    private fun requestCallScreeningRole() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val rm = getSystemService(RoleManager::class.java)
-            if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
-                if (!rm.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
-                    startActivityForResult(
-                        rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING), 2
-                    )
-                }
+    override fun onResume() {
+        super.onResume()
+        resumeTick++
+        Protection.startRealtime(this)
+    }
+}
+
+private data class Tab(val label: String, val icon: ImageVector)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShieldRoot(resumeTick: Int) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var tab by remember { mutableIntStateOf(0) }
+    var showActivation by remember { mutableStateOf(false) }
+    var localTick by remember { mutableIntStateOf(0) }
+    var report by remember { mutableStateOf<AuditReport?>(null) }
+    var scanning by remember { mutableStateOf(false) }
+
+    val tick = resumeTick + localTick
+    val status = remember(tick) { Protection.status(ctx) }
+    val events = remember(tick, report) { EventLog.all(ctx) }
+
+    val refresh: () -> Unit = {
+        localTick++
+        scope.launch { delay(900); localTick++ }
+    }
+    val scan: () -> Unit = {
+        if (!scanning) {
+            scanning = true
+            scope.launch {
+                report = withContext(Dispatchers.Default) { SecurityAuditor(ctx).runFullAudit() }
+                scanning = false
+                localTick++
             }
         }
     }
+    LaunchedEffect(Unit) { scan() }
 
-    private fun runAudit() {
-        results.removeAllViews()
-        val findings = SecurityAuditor(this).runFullAudit()
-        val danger = findings.count { it.level == Finding.Level.DANGER }
-        val warn = findings.count { it.level == Finding.Level.WARN }
-        val scoreColor = when {
-            danger > 0 -> Color.parseColor("#D32F2F")
-            warn > 0 -> Color.parseColor("#F9A825")
-            else -> Color.parseColor("#2E7D32")
-        }
-        val scoreText = when {
-            danger > 0 -> "⛔ $danger menace(s) détectée(s)"
-            warn > 0 -> "⚠️ $warn point(s) à vérifier"
-            else -> "✅ Aucun signal d'alerte"
-        }
-        results.addView(text("Résultat de l'analyse", 17f, Typeface.BOLD, Color.BLACK))
-        results.addView(text(scoreText, 16f, Typeface.BOLD, scoreColor))
-        val (nums, doms, hashes) = ScamDatabase.stats()
-        results.addView(text("Base de menaces : $nums numéros · $doms domaines · $hashes empreintes", 12f, Typeface.NORMAL, Color.GRAY))
-        results.addView(gap(dp(10)))
-        findings.forEach { addFinding(it) }
+    BackHandler(enabled = showActivation || tab != 0) {
+        if (showActivation) showActivation = false else tab = 0
     }
 
-    private fun addFinding(f: Finding) {
-        val color = when (f.level) {
-            Finding.Level.DANGER -> Color.parseColor("#D32F2F")
-            Finding.Level.WARN -> Color.parseColor("#F9A825")
-            Finding.Level.INFO -> Color.parseColor("#455A64")
+    val tabs = listOf(
+        Tab("Accueil", Icons.Filled.Home),
+        Tab("Analyse", Icons.Filled.Search),
+        Tab("Appels", Icons.Filled.Call),
+        Tab("Pare-feu", Icons.Filled.Lock)
+    )
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                navigationIcon = {
+                    if (showActivation) {
+                        IconButton(onClick = { showActivation = false }) {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = "Retour")
+                        }
+                    }
+                },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!showActivation) {
+                            Icon(ShieldIcons.ShieldCheck, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Column {
+                            Text(if (showActivation) "Activation" else "CFC-Shield",
+                                style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
+                            if (!showActivation) Text("Anti-intrusion · Laboratoire CFC",
+                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                },
+                actions = {
+                    if (!showActivation) {
+                        StatusChip(
+                            if (status.complete) "Protégé" else "${status.missing} à activer",
+                            if (status.complete) Level.SAFE else Level.WARN,
+                            Modifier.padding(end = 12.dp)
+                        )
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            if (!showActivation) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                    tabs.forEachIndexed { i, t ->
+                        NavigationBarItem(
+                            selected = tab == i,
+                            onClick = { tab = i },
+                            icon = { Icon(t.icon, contentDescription = null) },
+                            label = { Text(t.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                                indicatorColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        )
+                    }
+                }
+            }
         }
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            setBackgroundColor(Color.parseColor("#F5F5F5"))
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            if (showActivation) {
+                ActivationScreen(status, refresh)
+            } else when (tab) {
+                0 -> HomeScreen(
+                    status, report, Prefs.lastScanScore(ctx), scanning, events,
+                    onScan = scan,
+                    onOpenActivation = { showActivation = true },
+                    onOpenTab = { tab = it }
+                )
+                1 -> ScanScreen(report, scanning, scan)
+                2 -> CallsScreen(status, tick) { showActivation = true }
+                else -> NetworkScreen(status, tick, refresh)
+            }
         }
-        card.addView(TextView(this).apply {
-            text = f.title
-            setTextColor(color)
-            setTypeface(null, Typeface.BOLD)
-            textSize = 14f
-        })
-        card.addView(TextView(this).apply {
-            text = f.detail
-            setTextColor(Color.DKGRAY)
-            textSize = 12f
-        })
-        results.addView(card)
-        results.addView(gap(dp(8)))
     }
-
-    // --- helpers UI ---
-
-    private fun text(s: String, size: Float, style: Int, color: Int): TextView =
-        TextView(this).apply {
-            text = s
-            textSize = size
-            setTextColor(color)
-            setTypeface(null, style)
-        }
-
-    private fun button(s: String, onClick: () -> Unit): Button =
-        Button(this).apply {
-            text = s
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            setOnClickListener { onClick() }
-        }
-
-    private fun gap(h: Int): View =
-        View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, h)
-        }
-
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 }

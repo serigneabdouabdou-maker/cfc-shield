@@ -1,96 +1,143 @@
 package sn.cfc.sunuguard
 
-import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
-import android.view.Gravity
 import android.view.WindowManager
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
-import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import sn.cfc.sunuguard.data.Prefs
+import sn.cfc.sunuguard.ui.ShieldIcons
+import sn.cfc.sunuguard.ui.ShieldTheme
+import sn.cfc.sunuguard.ui.safeStart
 
 /**
- * Alerte plein écran, bloquante : interrompt l'utilisateur quand une attaque de contrôle
- * à distance est détectée pendant l'usage d'une appli d'argent. C'est la "parade" légale
- * la plus forte sans root : on empêche l'utilisateur de saisir son code et on le guide.
+ * Écran rouge plein écran : interrompt l'utilisateur au moment du danger
+ * (prise de contrôle pendant une opération d'argent, appli dangereuse installée…).
  */
-class AlertActivity : AppCompatActivity() {
+class AlertActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // S'afficher par-dessus tout, même écran verrouillé, et allumer l'écran.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         } else {
             @Suppress("DEPRECATION")
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-            )
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
+        val title = intent.getStringExtra(EXTRA_TITLE) ?: "Danger détecté"
+        val message = intent.getStringExtra(EXTRA_MESSAGE) ?: "Une menace a été détectée sur ce téléphone."
+        val pkg = intent.getStringExtra(EXTRA_PKG)
+        val kind = intent.getStringExtra(EXTRA_KIND) ?: KIND_GENERIC
 
-        val rogue = intent.getStringExtra(EXTRA_ROGUE) ?: "une application tierce"
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#B71C1C"))
-            setPadding(dp(24), dp(24), dp(24), dp(24))
-        }
-        root.addView(TextView(this).apply {
-            text = "⛔ DANGER"
-            textSize = 34f
-            setTextColor(Color.WHITE)
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER
-        })
-        root.addView(TextView(this).apply {
-            text = "Ne saisissez pas votre code !"
-            textSize = 20f
-            setTextColor(Color.WHITE)
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(16), 0, dp(16))
-        })
-        root.addView(TextView(this).apply {
-            text = "Une application d'argent est ouverte pendant que « $rogue » contrôle votre écran. " +
-                "C'est le signe d'une tentative de vol à distance.\n\n" +
-                "1. Coupez le Wi-Fi et les données.\n" +
-                "2. Désactivez ce service d'accessibilité.\n" +
-                "3. Ne validez aucune opération."
-            textSize = 15f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-        })
-        root.addView(Button(this).apply {
-            text = "Désactiver le service d'accessibilité"
-            setOnClickListener {
-                runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                finish()
+        val red = Color(0xFF7F1D1D)
+        val white = Color(0xFFFFFFFF)
+        setContent {
+            ShieldTheme {
+                Column(
+                    Modifier.fillMaxSize().background(red).safeDrawingPadding()
+                        .verticalScroll(rememberScrollState()).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Spacer(Modifier.height(24.dp))
+                    Icon(ShieldIcons.ShieldAlert, contentDescription = null, tint = white, modifier = Modifier.size(84.dp))
+                    Spacer(Modifier.height(16.dp))
+                    Text(title.uppercase(), style = MaterialTheme.typography.headlineSmall, color = white,
+                        fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Ne saisissez aucun code secret.", style = MaterialTheme.typography.titleMedium,
+                        color = white, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(16.dp))
+                    Text(message, style = MaterialTheme.typography.bodyLarge, color = white.copy(alpha = 0.92f),
+                        textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(20.dp))
+                    Column(
+                        Modifier.fillMaxWidth().background(Color(0x33000000), RoundedCornerShape(14.dp)).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "Coupez le Wi-Fi et les données mobiles.",
+                            "Désactivez l'application en cause (bouton ci-dessous).",
+                            "Ne validez aucune opération et appelez le service client de votre opérateur."
+                        ).forEachIndexed { i, s ->
+                            Row { Text("${i + 1}.  $s", style = MaterialTheme.typography.bodyMedium, color = white) }
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                    val btnColors = ButtonDefaults.buttonColors(containerColor = white, contentColor = red)
+                    if (kind == KIND_ACCESSIBILITY) {
+                        Button(onClick = { safeStart(Protection.accessibilitySettingsIntent()); finish() },
+                            colors = btnColors, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                            Text("Désactiver le contrôle de l'écran")
+                        }
+                    }
+                    if (pkg != null) {
+                        Spacer(Modifier.height(10.dp))
+                        if (kind == KIND_ACCESSIBILITY) {
+                            OutlinedButton(onClick = { safeStart(Protection.uninstallIntent(pkg)); finish() },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = white)) {
+                                Text("Désinstaller l'application")
+                            }
+                        } else {
+                            Button(onClick = { safeStart(Protection.uninstallIntent(pkg)); finish() },
+                                colors = btnColors, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                                Text("Désinstaller l'application")
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(onClick = { finish() }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = white)) {
+                        Text("J'ai compris")
+                    }
+                    if (pkg != null) {
+                        TextButton(onClick = { Prefs.trust(this@AlertActivity, pkg); finish() }) {
+                            Text("C'est moi qui l'ai activée, faire confiance", color = white.copy(alpha = 0.8f))
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
+                }
             }
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(24) }
-            layoutParams = lp
-        })
-        root.addView(Button(this).apply {
-            text = "J'ai compris"
-            setOnClickListener { finish() }
-        })
-
-        setContentView(root)
+        }
     }
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-
     companion object {
-        const val EXTRA_ROGUE = "rogue"
+        const val EXTRA_TITLE = "title"
+        const val EXTRA_MESSAGE = "message"
+        const val EXTRA_PKG = "pkg"
+        const val EXTRA_KIND = "kind"
+        const val KIND_GENERIC = "generic"
+        const val KIND_ACCESSIBILITY = "accessibility"
+        const val KIND_APP = "app"
     }
 }

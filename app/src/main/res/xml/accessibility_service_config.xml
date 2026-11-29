@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Service DÉFENSIF.
+  canRetrieveWindowContent=true est exigé par Android pour lister les fenêtres affichées
+  (détection d'un écran noir / faux écran posé par une autre appli). CFC-Shield ne lit que le TYPE
+  de ces fenêtres : aucun texte lu, aucun geste, aucune saisie, rien n'est envoyé.
+-->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows"
-    android:canRetrieveWindowContent="false"
+    android:accessibilityFlags="flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
+    android:canPerformGestures="false"
     android:description="@string/accessibility_description"
-    android:notificationTimeout="100"
-    android:summary="@string/accessibility_description" />
+    android:summary="@string/accessibility_summary"
+    android:notificationTimeout="200" />

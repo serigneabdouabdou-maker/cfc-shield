@@ -1,0 +1,280 @@
+package sn.cfc.sunuguard.service
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.system.OsConstants
+import sn.cfc.sunuguard.MainActivity
+import sn.cfc.sunuguard.Notifier
+import sn.cfc.sunuguard.data.EventLog
+import sn.cfc.sunuguard.data.Prefs
+import sn.cfc.sunuguard.data.ScamDatabase
+import sn.cfc.sunuguard.data.ShieldEvent
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.util.concurrent.Executors
+
+/**
+ * Pare-feu réseau LOCAL par filtrage DNS.
+ *
+ * Principe : un VPN local qui ne capture QUE les requêtes DNS (« quelle est l'adresse de ce site ? »).
+ * Si le site est dans la base des domaines malveillants (sites piégés, serveurs de commande des
+ * logiciels espions), la réponse est « ce site n'existe pas » : la connexion n'a jamais lieu,
+ * pour toutes les applications du téléphone, y compris un malware déjà installé.
+ * Les autres requêtes sont transmises normalement. Le reste du trafic ne passe pas par le VPN.
+ * Aucune donnée ne quitte le téléphone vers CFC.
+ */
+class FirewallVpnService : VpnService() {
+
+    private var tun: ParcelFileDescriptor? = null
+    private var reader: Thread? = null
+    private val pool = Executors.newFixedThreadPool(4)
+    private var upstream: List<InetAddress> = emptyList()
+    private val lastNotified = HashMap<String, Long>()
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopVpn()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        startVpn()
+        return START_STICKY
+    }
+
+    override fun onRevoke() {
+        Prefs.setFirewallWanted(this, false)
+        stopVpn()
+        super.onRevoke()
+    }
+
+    override fun onDestroy() {
+        stopVpn()
+        pool.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun startVpn() {
+        if (tun != null) return
+        ScamDatabase.ensureLoaded(this)
+        upstream = findUpstreamDns()
+
+        val configure = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+        )
+        val builder = Builder()
+            .setSession("CFC-Shield pare-feu")
+            .addAddress(VPN_ADDRESS, 32)
+            .addRoute(VPN_DNS, 32)
+            .addDnsServer(VPN_DNS)
+            .setBlocking(true)
+            .setConfigureIntent(configure)
+        runCatching { builder.addDisallowedApplication(packageName) }
+        // Laisser passer l'IPv6 normalement (sinon Android le bloquerait).
+        runCatching { builder.allowFamily(OsConstants.AF_INET6) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
+
+        val fd = runCatching { builder.establish() }.getOrNull() ?: return
+        tun = fd
+        running = true
+        EventLog.add(this, ShieldEvent.Kind.NETWORK, ShieldEvent.Severity.INFO, "Pare-feu activé",
+            "Filtrage des sites malveillants pour toutes les applications.")
+        reader = Thread({ readLoop(fd) }, "cfc-dns-reader").also { it.start() }
+    }
+
+    private fun stopVpn() {
+        running = false
+        reader?.interrupt()
+        reader = null
+        runCatching { tun?.close() }
+        tun = null
+    }
+
+    private fun findUpstreamDns(): List<InetAddress> {
+        val out = mutableListOf<InetAddress>()
+        runCatching {
+            val cm = getSystemService(ConnectivityManager::class.java)
+            val net = cm.activeNetwork
+            cm.getLinkProperties(net)?.dnsServers?.filterIsInstance<Inet4Address>()?.forEach { out += it }
+        }
+        out.removeAll { it.hostAddress == VPN_DNS }
+        out += InetAddress.getByName("1.1.1.1")
+        out += InetAddress.getByName("8.8.8.8")
+        return out.distinct()
+    }
+
+    private fun readLoop(fd: ParcelFileDescriptor) {
+        val input = FileInputStream(fd.fileDescriptor)
+        val output = FileOutputStream(fd.fileDescriptor)
+        val buf = ByteArray(32767)
+        while (!Thread.currentThread().isInterrupted) {
+            val n = try { input.read(buf) } catch (e: Exception) { break }
+            if (n <= 0) { if (n < 0) break else continue }
+            val pkt = buf.copyOf(n)
+            runCatching { handlePacket(pkt, output) }
+        }
+    }
+
+    private fun handlePacket(pkt: ByteArray, out: FileOutputStream) {
+        val ip = Ipv4Udp.parse(pkt) ?: return
+        if (ip.dstPort != 53) return
+        val query = ip.payload
+        val qname = Dns.questionName(query) ?: return
+
+        if (ScamDatabase.isScamDomain(qname)) {
+            val reply = Dns.nxdomain(query) ?: return
+            write(out, Ipv4Udp.build(ip.dst, ip.src, 53, ip.srcPort, reply))
+            onBlocked(qname)
+            return
+        }
+        pool.execute {
+            val reply = forward(query) ?: return@execute
+            runCatching { write(out, Ipv4Udp.build(ip.dst, ip.src, 53, ip.srcPort, reply)) }
+        }
+    }
+
+    private fun forward(query: ByteArray): ByteArray? {
+        for (server in upstream) {
+            val r = runCatching {
+                DatagramSocket().use { s ->
+                    protect(s)
+                    s.soTimeout = 4000
+                    s.send(DatagramPacket(query, query.size, server, 53))
+                    val rb = ByteArray(4096)
+                    val p = DatagramPacket(rb, rb.size)
+                    s.receive(p)
+                    rb.copyOf(p.length)
+                }
+            }.getOrNull()
+            if (r != null) return r
+        }
+        return null
+    }
+
+    @Synchronized
+    private fun write(out: FileOutputStream, packet: ByteArray) = out.write(packet)
+
+    private fun onBlocked(domain: String) {
+        Prefs.incBlockedDns(this)
+        val now = System.currentTimeMillis()
+        synchronized(lastNotified) {
+            if (now - (lastNotified[domain] ?: 0L) < 5 * 60_000L) return
+            lastNotified[domain] = now
+        }
+        EventLog.add(this, ShieldEvent.Kind.NETWORK, ShieldEvent.Severity.DANGER, "Site malveillant bloqué", domain)
+        Notifier.info(this, domain.hashCode(), "Connexion dangereuse bloquée",
+            "Une application a tenté de joindre $domain, connu comme malveillant. La connexion a été coupée.")
+    }
+
+    companion object {
+        const val ACTION_START = "sn.cfc.sunuguard.FW_START"
+        const val ACTION_STOP = "sn.cfc.sunuguard.FW_STOP"
+        private const val VPN_ADDRESS = "10.111.222.1"
+        private const val VPN_DNS = "10.111.222.2"
+        @Volatile var running = false
+    }
+}
+
+/** Lecture/écriture minimale de paquets IPv4 + UDP. */
+internal object Ipv4Udp {
+    class Packet(val src: ByteArray, val dst: ByteArray, val srcPort: Int, val dstPort: Int, val payload: ByteArray)
+
+    fun parse(p: ByteArray): Packet? {
+        if (p.size < 28) return null
+        val version = (p[0].toInt() shr 4) and 0xF
+        if (version != 4) return null
+        val ihl = (p[0].toInt() and 0x0F) * 4
+        if (p[9].toInt() != 17 || p.size < ihl + 8) return null // UDP uniquement
+        val total = u16(p, 2).coerceAtMost(p.size)
+        val srcPort = u16(p, ihl)
+        val dstPort = u16(p, ihl + 2)
+        val udpLen = u16(p, ihl + 4)
+        val end = (ihl + udpLen).coerceAtMost(total)
+        if (end <= ihl + 8) return null
+        return Packet(p.copyOfRange(12, 16), p.copyOfRange(16, 20), srcPort, dstPort, p.copyOfRange(ihl + 8, end))
+    }
+
+    fun build(src: ByteArray, dst: ByteArray, srcPort: Int, dstPort: Int, payload: ByteArray): ByteArray {
+        val udpLen = 8 + payload.size
+        val total = 20 + udpLen
+        val b = ByteArray(total)
+        b[0] = 0x45
+        put16(b, 2, total)
+        b[6] = 0x40 // ne pas fragmenter
+        b[8] = 64   // TTL
+        b[9] = 17   // UDP
+        System.arraycopy(src, 0, b, 12, 4)
+        System.arraycopy(dst, 0, b, 16, 4)
+        put16(b, 10, checksum(b, 0, 20))
+        put16(b, 20, srcPort)
+        put16(b, 22, dstPort)
+        put16(b, 24, udpLen)
+        // somme de contrôle UDP = 0 (autorisé en IPv4)
+        System.arraycopy(payload, 0, b, 28, payload.size)
+        return b
+    }
+
+    private fun checksum(b: ByteArray, off: Int, len: Int): Int {
+        var sum = 0L
+        var i = off
+        while (i < off + len) {
+            sum += ((b[i].toInt() and 0xFF) shl 8) or (b[i + 1].toInt() and 0xFF)
+            i += 2
+        }
+        while (sum shr 16 != 0L) sum = (sum and 0xFFFF) + (sum shr 16)
+        return (sum.inv() and 0xFFFF).toInt()
+    }
+
+    fun u16(b: ByteArray, o: Int) = ((b[o].toInt() and 0xFF) shl 8) or (b[o + 1].toInt() and 0xFF)
+    private fun put16(b: ByteArray, o: Int, v: Int) {
+        b[o] = (v shr 8).toByte(); b[o + 1] = v.toByte()
+    }
+}
+
+/** Lecture du nom demandé dans une requête DNS et fabrication d'une réponse « n'existe pas ». */
+internal object Dns {
+    fun questionName(q: ByteArray): String? {
+        if (q.size < 17) return null
+        if (Ipv4Udp.u16(q, 4) < 1) return null // QDCOUNT
+        val sb = StringBuilder()
+        var i = 12
+        while (i < q.size) {
+            val len = q[i].toInt() and 0xFF
+            if (len == 0) return sb.toString().lowercase()
+            if (len and 0xC0 != 0) return null
+            if (i + 1 + len > q.size) return null
+            if (sb.isNotEmpty()) sb.append('.')
+            for (k in 1..len) sb.append((q[i + k].toInt() and 0xFF).toChar())
+            i += len + 1
+        }
+        return null
+    }
+
+    private fun questionEnd(q: ByteArray): Int? {
+        var i = 12
+        while (i < q.size) {
+            val len = q[i].toInt() and 0xFF
+            if (len == 0) return (i + 1 + 4).takeIf { it <= q.size }
+            i += len + 1
+        }
+        return null
+    }
+
+    fun nxdomain(q: ByteArray): ByteArray? {
+        val end = questionEnd(q) ?: return null
+        val r = q.copyOf(end)
+        r[2] = (0x80 or (q[2].toInt() and 0x79)).toByte() // QR=1, opcode et RD conservés
+        r[3] = (0x80 or 0x03).toByte()                    // RA=1, RCODE=3 (NXDOMAIN)
+        r[4] = 0; r[5] = 1                                // 1 question
+        for (k in 6..11) r[k] = 0                         // pas de réponse
+        return r
+    }
+}

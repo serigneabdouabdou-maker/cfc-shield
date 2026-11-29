@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">SunuGuard Lab</string>
-    <string name="accessibility_label">SunuGuard — Protection</string>
-    <string name="accessibility_description">Surveille l\'ouverture des applications d\'argent et alerte si une autre application contrôle l\'écran. SunuGuard ne pilote jamais vos applications ; il observe et vous prévient.</string>
+    <string name="app_name">CFC-Shield</string>
+    <string name="accessibility_label">CFC-Shield — Anti-intrusion</string>
+    <string name="accessibility_summary">Détecte la prise de contrôle de l\'écran pendant vos opérations d\'argent.</string>
+    <string name="accessibility_description">CFC-Shield surveille l\'ouverture de vos applications d\'argent (Wave, Orange Money, banques…) et vous alerte immédiatement si une autre application peut contrôler ou masquer votre écran à ce moment-là. CFC-Shield vérifie seulement quelle application est ouverte et quelles fenêtres sont affichées : il ne lit aucun texte, ne tape rien, ne pilote jamais vos applications et n\'envoie rien hors du téléphone.</string>
 </resources>

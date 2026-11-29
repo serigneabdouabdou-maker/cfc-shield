@@ -4,39 +4,61 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Lire la liste des applications installées (audit). Usage légitime pour un outil de sécurité de laboratoire. -->
+    <!-- Audit : lire la liste des applications installées (outil de sécurité de laboratoire). -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
     <application
+        android:name=".ShieldApp"
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.SunuGuard">
+        android:theme="@style/Theme.CfcShield">
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <!-- Alerte plein écran bloquante -->
+        <!-- Alerte plein écran -->
         <activity
             android:name=".AlertActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
-            android:theme="@style/Theme.SunuGuard" />
+            android:taskAffinity="sn.cfc.sunuguard.alert"
+            android:theme="@style/Theme.CfcShield" />
 
-        <!-- Service d'accessibilité DEFENSIF : lit l'état du système pour alerter, ne pilote aucune application. -->
+        <!-- Protection temps réel (surveillance permanente) -->
+        <service
+            android:name=".service.ShieldService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Surveillance de securite en temps reel : detection d'applications espionnes et de prise de controle de l'ecran" />
+        </service>
+
+        <!-- Service d'accessibilité DÉFENSIF : observe, alerte, ne pilote jamais aucune application -->
         <service
             android:name=".service.SunuAccessibilityService"
             android:exported="false"
+            android:label="@string/accessibility_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -46,7 +68,7 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
-        <!-- Filtre d'appels : bloque les numéros d'arnaque connus -->
+        <!-- Filtre d'appels -->
         <service
             android:name=".service.CallFilterService"
             android:exported="true"
@@ -55,6 +77,26 @@
                 <action android:name="android.telecom.CallScreeningService" />
             </intent-filter>
         </service>
+
+        <!-- Pare-feu réseau (filtre DNS local, aucune donnée ne sort du téléphone) -->
+        <service
+            android:name=".service.FirewallVpnService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+
+        <!-- Redémarrage de la protection après allumage du téléphone -->
+        <receiver
+            android:name=".service.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 </manifest>

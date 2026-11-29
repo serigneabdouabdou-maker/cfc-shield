@@ -1,64 +1,77 @@
 package sn.cfc.sunuguard.service
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.os.Build
 import android.telecom.Call
 import android.telecom.CallScreeningService
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
+import android.telecom.TelecomManager
+import sn.cfc.sunuguard.Notifier
+import sn.cfc.sunuguard.data.EventLog
+import sn.cfc.sunuguard.data.Prefs
 import sn.cfc.sunuguard.data.ScamDatabase
+import sn.cfc.sunuguard.data.ShieldEvent
 
 /**
- * Filtre d'appels : à chaque appel entrant, vérifie le numéro contre la base de menaces.
- * Si le numéro est connu comme arnaque, l'appel est rejeté et une notification informe l'utilisateur.
+ * Filtre d'appels (rôle « appli d'identification de l'appelant et de spam » d'Android).
  *
- * La décision est LOCALE (base rapide), donc instantanée, même sans connexion.
+ * Règles, toutes locales et instantanées :
+ *  - numéro dans la base d'arnaques ou dans la liste noire de l'utilisateur -> rejeté
+ *  - numéro masqué -> rejeté si l'option est active
+ *  - numéro international -> avertissement (ou rejet si l'option est active)
  */
 class CallFilterService : CallScreeningService() {
 
     override fun onScreenCall(callDetails: Call.Details) {
-        ScamDatabase.ensureLoaded(applicationContext)
+        val ctx = applicationContext
+        ScamDatabase.ensureLoaded(ctx)
+
+        val incoming = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            callDetails.callDirection == Call.Details.DIRECTION_INCOMING
+        if (!incoming) {
+            allow(callDetails); return
+        }
 
         val number = callDetails.handle?.schemeSpecificPart
-        val isIncoming =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-                callDetails.callDirection == Call.Details.DIRECTION_INCOMING
-            else true
+        val hidden = number.isNullOrBlank() ||
+            callDetails.handlePresentation != TelecomManager.PRESENTATION_ALLOWED
+        val shown = number ?: "numéro masqué"
 
-        if (isIncoming && ScamDatabase.isScamNumber(number)) {
-            val response = CallResponse.Builder()
-                .setDisallowCall(true)
-                .setRejectCall(true)
-                .setSkipCallLog(false)
-                .setSkipNotification(true) // on met notre propre notification, plus explicite
-                .build()
-            respondToCall(callDetails, response)
-            notifyBlocked(number ?: "inconnu")
-        } else {
-            // Laisser passer l'appel sans rien changer.
-            respondToCall(callDetails, CallResponse.Builder().build())
+        when {
+            !hidden && ScamDatabase.isScamNumber(number) -> {
+                block(callDetails)
+                record("Appel d'arnaque bloqué", "$shown figure dans la liste des arnaques.", ShieldEvent.Severity.DANGER)
+            }
+            hidden && Prefs.blockHidden(ctx) -> {
+                block(callDetails)
+                record("Numéro masqué bloqué", "Un appel sans numéro a été rejeté.", ShieldEvent.Severity.WARN)
+            }
+            ScamDatabase.isInternational(number) && Prefs.blockInternational(ctx) -> {
+                block(callDetails)
+                record("Appel international bloqué", "$shown a été rejeté (appels internationaux bloqués).", ShieldEvent.Severity.WARN)
+            }
+            ScamDatabase.isInternational(number) && Prefs.warnInternational(ctx) -> {
+                allow(callDetails)
+                EventLog.add(ctx, ShieldEvent.Kind.CALL, ShieldEvent.Severity.WARN, "Appel international", "$shown")
+                Notifier.info(ctx, shown.hashCode(), "Appel international : $shown",
+                    "Prudence : ne donnez jamais votre code Wave, un code reçu par SMS ou vos identifiants.")
+            }
+            else -> allow(callDetails)
         }
     }
 
-    private fun notifyBlocked(number: String) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val mgr = getSystemService(NotificationManager::class.java)
-            mgr.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Appels bloqués", NotificationManager.IMPORTANCE_HIGH)
-            )
-        }
-        val n = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.sym_call_missed)
-            .setContentTitle("Appel d'arnaque bloqué")
-            .setContentText("Le numéro $number est signalé comme arnaque.")
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .build()
-        runCatching { NotificationManagerCompat.from(this).notify(number.hashCode(), n) }
+    private fun allow(d: Call.Details) = respondToCall(d, CallResponse.Builder().build())
+
+    private fun block(d: Call.Details) {
+        val b = CallResponse.Builder()
+            .setDisallowCall(true)
+            .setRejectCall(true)
+            .setSkipCallLog(false)
+            .setSkipNotification(true)
+        respondToCall(d, b.build())
+        Prefs.incBlockedCalls(applicationContext)
     }
 
-    companion object {
-        private const val CHANNEL = "sunuguard_calls"
+    private fun record(title: String, detail: String, sev: ShieldEvent.Severity) {
+        EventLog.add(applicationContext, ShieldEvent.Kind.CALL, sev, title, detail)
+        Notifier.info(applicationContext, (title + detail).hashCode(), title, detail)
     }
 }

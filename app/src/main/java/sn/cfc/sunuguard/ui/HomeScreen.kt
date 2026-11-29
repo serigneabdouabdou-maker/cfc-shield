@@ -1,0 +1,177 @@
+package sn.cfc.sunuguard.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import sn.cfc.sunuguard.Protection
+import sn.cfc.sunuguard.audit.AuditReport
+import sn.cfc.sunuguard.data.ShieldEvent
+
+@Composable
+fun HomeScreen(
+    status: Protection.Status,
+    report: AuditReport?,
+    lastScore: Int,
+    scanning: Boolean,
+    events: List<ShieldEvent>,
+    onScan: () -> Unit,
+    onOpenActivation: () -> Unit,
+    onOpenTab: (Int) -> Unit
+) {
+    val dangers = report?.dangers ?: 0
+    val score = report?.score ?: lastScore
+    val overall = when {
+        dangers > 0 -> Level.DANGER
+        !status.complete -> Level.WARN
+        else -> Level.SAFE
+    }
+    val headline = when (overall) {
+        Level.DANGER -> "Menace détectée"
+        Level.WARN -> "Protection incomplète"
+        else -> "Téléphone protégé"
+    }
+    val sub = when (overall) {
+        Level.DANGER -> "$dangers problème(s) grave(s). Ouvrez l'analyse pour agir."
+        Level.WARN -> "${status.missing} étape(s) à activer pour une protection totale."
+        else -> "Anti-intrusion, appels et réseau surveillés en temps réel."
+    }
+
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)
+    ) {
+        Spacer(Modifier.height(8.dp))
+        ShieldCard(borderColor = levelColor(overall).copy(alpha = 0.5f)) {
+            Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        StatusChip(
+                            when (overall) { Level.DANGER -> "Danger"; Level.WARN -> "À compléter"; else -> "Protégé" },
+                            overall
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(headline, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+                        Spacer(Modifier.height(4.dp))
+                        Text(sub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    if (score >= 0) ScoreRing(score, if (score >= 80) Level.SAFE else if (score >= 50) Level.WARN else Level.DANGER, 96)
+                    else Icon(ShieldIcons.Shield, null, tint = levelColor(overall), modifier = Modifier.size(72.dp))
+                }
+                Spacer(Modifier.height(18.dp))
+                Button(
+                    onClick = onScan,
+                    enabled = !scanning,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    if (scanning) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Analyse en cours…")
+                    } else {
+                        Icon(Icons.Filled.Search, null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Analyser le téléphone")
+                    }
+                }
+                if (!status.complete) {
+                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onOpenActivation,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(ShieldIcons.ShieldCheck, null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Activer la protection totale")
+                    }
+                }
+            }
+        }
+
+        SectionTitle("Modules de protection")
+        ShieldCard {
+            Column {
+                ModuleRow(
+                    ShieldIcons.ShieldCheck, "Anti-intrusion",
+                    "Bloque la prise de contrôle pendant Wave, Orange Money, banques",
+                    if (status.accessibility) "Actif" else "Inactif",
+                    if (status.accessibility) Level.SAFE else Level.DANGER, onOpenActivation
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                ModuleRow(
+                    Icons.Filled.Notifications, "Surveillance temps réel",
+                    "Nouvelles applis, accessibilité, administrateurs",
+                    if (status.realtime) "Actif" else "Inactif",
+                    if (status.realtime) Level.SAFE else Level.WARN, onOpenActivation
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                ModuleRow(
+                    Icons.Filled.Call, "Filtre d'appels",
+                    "Arnaques, numéros masqués, appels internationaux",
+                    when {
+                        !status.callFilterSupported -> "Non pris en charge"
+                        status.callFilter -> "Actif"
+                        else -> "Inactif"
+                    },
+                    if (status.callFilter) Level.SAFE else Level.WARN
+                ) { if (status.callFilter) onOpenTab(2) else onOpenActivation() }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                ModuleRow(
+                    Icons.Filled.Lock, "Pare-feu réseau",
+                    "Coupe les sites piégés et les serveurs espions",
+                    if (status.firewall) "Actif" else "Inactif",
+                    if (status.firewall) Level.SAFE else Level.WARN
+                ) { onOpenTab(3) }
+            }
+        }
+
+        SectionTitle("Activité récente")
+        ShieldCard {
+            Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                if (events.isEmpty()) EmptyState("Aucun événement pour l'instant. Les détections apparaîtront ici en temps réel.")
+                events.take(6).forEachIndexed { i, e ->
+                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    EventRow(e.time, e.title, e.detail, e.severity.toLevel())
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+fun ShieldEvent.Severity.toLevel(): Level = when (this) {
+    ShieldEvent.Severity.DANGER -> Level.DANGER
+    ShieldEvent.Severity.WARN -> Level.WARN
+    ShieldEvent.Severity.INFO -> Level.INFO
+}
