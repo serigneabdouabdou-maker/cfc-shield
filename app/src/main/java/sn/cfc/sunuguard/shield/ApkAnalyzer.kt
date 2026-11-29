@@ -139,14 +139,54 @@ class ApkAnalyzer(private val context: Context) {
                 if (biggest == null || e.size > biggest!!.size) biggest = e
             }
             val b = biggest ?: return@use null
-            if (b.size < 1_000_000L || b.size < dexSize * 2) return@use null
+            if (b.size < 1_000_000L) return@use null
             val sample = ByteArray(65_536)
             val n = zip.getInputStream(b).use { readFully(it, sample) }
             if (n < 4096) return@use null
             val h = entropy(sample, n)
-            if (h > 7.9) "contient un bloc de code chiffré caché (${b.name}, ${b.size / 1_048_576} Mo) : technique des chargeurs de malware" else null
+            val unknownFormat = !knownMagic(sample, n)
+            val mb = b.size / 1_048_576
+            when {
+                // Chargeur : code visible minuscule + énorme bloc binaire de format inconnu (cas du faux Wave)
+                dexSize < 100_000L && b.size > dexSize * 20 && unknownFormat && h > 6.0 ->
+                    "code visible minuscule (${dexSize / 1024} Ko) qui cache un gros bloc binaire chiffré (${b.name}, $mb Mo) : technique des chargeurs de malware"
+                // Bloc au contenu totalement aléatoire, plus gros que tout le code
+                b.size >= dexSize * 2 && unknownFormat && h > 7.9 ->
+                    "contient un bloc de code chiffré caché (${b.name}, $mb Mo)"
+                // Code Android brut rangé hors de son emplacement normal
+                isDex(sample, n) -> "contient du code Android caché dans ${b.name} (chargement dynamique)"
+                else -> null
+            }
         }
     }.getOrNull()
+
+    private fun isDex(b: ByteArray, n: Int) = n > 4 && b[0] == 'd'.code.toByte() && b[1] == 'e'.code.toByte() &&
+        b[2] == 'x'.code.toByte() && b[3] == '\n'.code.toByte()
+
+    /** Formats connus et inoffensifs (images, sons, vidéos, polices, archives, JSON…). */
+    private fun knownMagic(b: ByteArray, n: Int): Boolean {
+        if (n < 12) return true
+        fun at(i: Int) = b[i].toInt() and 0xFF
+        val sig4 = (at(0).toLong() shl 24) or (at(1).toLong() shl 16) or (at(2).toLong() shl 8) or at(3).toLong()
+        return when {
+            sig4 == 0x89504E47 -> true                          // PNG
+            at(0) == 0xFF && at(1) == 0xD8 -> true              // JPEG
+            sig4 == 0x504B0304 -> true                          // ZIP
+            sig4 == 0x4F676753 -> true                          // OGG
+            sig4 == 0x52494646 -> true                          // RIFF (WebP, WAV)
+            at(0) == 0x49 && at(1) == 0x44 && at(2) == 0x33 -> true // MP3 (ID3)
+            at(0) == 0xFF && (at(1) and 0xE0) == 0xE0 -> true   // MP3
+            at(4) == 0x66 && at(5) == 0x74 && at(6) == 0x79 && at(7) == 0x70 -> true // MP4
+            sig4 == 0x00010000 || sig4 == 0x4F54544F -> true    // polices TTF / OTF
+            sig4 == 0x7F454C46 -> true                          // bibliothèque native ELF
+            sig4 == 0x1F8B0800 || (at(0) == 0x1F && at(1) == 0x8B) -> true // GZIP
+            at(0) == '{'.code || at(0) == '['.code || at(0) == '<'.code -> true // JSON / XML / HTML
+            sig4 == 0x53514C69 -> true                          // SQLite
+            sig4 == 0x556E6974 -> true                          // UnityFS (jeux Unity)
+            at(0) == 0xC6 && at(1) == 0x1F && at(2) == 0xBC && at(3) == 0x03 -> true // Hermes (React Native)
+            else -> false
+        }
+    }
 
     private fun readFully(input: java.io.InputStream, buf: ByteArray): Int {
         var total = 0
