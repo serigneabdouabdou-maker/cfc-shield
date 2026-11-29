@@ -26,10 +26,12 @@ object Protection {
         val callFilterSupported: Boolean,
         val firewall: Boolean,
         val battery: Boolean,
-        val realtime: Boolean
+        val realtime: Boolean,
+        val apkShield: Boolean,
+        val linkGuard: Boolean
     ) {
         val missing: Int
-            get() = listOf(notifications, accessibility, callFilter || !callFilterSupported, firewall, battery).count { !it }
+            get() = listOf(notifications, accessibility, callFilter || !callFilterSupported, firewall, battery, apkShield, linkGuard).count { !it }
         val complete: Boolean get() = missing == 0
     }
 
@@ -40,8 +42,30 @@ object Protection {
         callFilterSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q,
         firewall = FirewallVpnService.running,
         battery = batteryExempt(ctx),
-        realtime = ShieldService.running
+        realtime = ShieldService.running,
+        apkShield = allFilesAccess(ctx),
+        linkGuard = linkGuardEnabled(ctx)
     )
+
+    /** Bouclier anti-APK : accès aux fichiers téléchargés. */
+    fun allFilesAccess(ctx: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) android.os.Environment.isExternalStorageManager()
+        else ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_EXTERNAL_STORAGE) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    fun allFilesIntent(ctx: Context): Intent =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+            Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${ctx.packageName}"))
+        else appDetailsIntent(ctx)
+
+    fun allFilesFallbackIntent(): Intent? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION) else null
+
+    /** Détecteur de liens : accès aux notifications accordé à CFC-Shield. */
+    fun linkGuardEnabled(ctx: Context): Boolean =
+        NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+
+    fun notificationAccessIntent(): Intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
 
     fun accessibilityEnabled(ctx: Context): Boolean {
         val raw = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)

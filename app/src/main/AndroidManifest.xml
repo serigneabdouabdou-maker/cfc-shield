@@ -14,6 +14,11 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- Bouclier anti-APK : lire les fichiers téléchargés (Téléchargements, WhatsApp, Telegram…) -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
 
     <application
         android:name=".ShieldApp"
@@ -43,6 +48,37 @@
             android:launchMode="singleTask"
             android:taskAffinity="sn.cfc.sunuguard.alert"
             android:theme="@style/Theme.CfcShield" />
+
+        <!-- « Ouvrir avec / Partager vers CFC-Shield » sur un fichier APK : analyse sans installer -->
+        <activity
+            android:name=".ApkScanActivity"
+            android:exported="true"
+            android:label="Analyser avec CFC-Shield"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.CfcShield">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+            </intent-filter>
+        </activity>
+
+        <!-- Détecteur de liens piégés (lit les liens des notifications de messagerie) -->
+        <service
+            android:name=".service.LinkGuardService"
+            android:exported="true"
+            android:label="CFC-Shield — Détecteur de liens"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <!-- Protection temps réel (surveillance permanente) -->
         <service

@@ -65,7 +65,7 @@ object Notifier {
      * L'écran est ouvert directement par le service d'accessibilité s'il est actif
      * (seul composant autorisé par Android à ouvrir un écran depuis l'arrière-plan).
      */
-    fun critical(ctx: Context, title: String, message: String, pkg: String? = null, kind: String = AlertActivity.KIND_GENERIC) {
+    fun critical(ctx: Context, title: String, message: String, pkg: String? = null, kind: String = AlertActivity.KIND_GENERIC, path: String? = null) {
         createChannels(ctx)
         val intent = Intent(ctx, AlertActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -73,8 +73,9 @@ object Notifier {
             putExtra(AlertActivity.EXTRA_MESSAGE, message)
             putExtra(AlertActivity.EXTRA_PKG, pkg)
             putExtra(AlertActivity.EXTRA_KIND, kind)
+            putExtra(AlertActivity.EXTRA_PATH, path)
         }
-        val pending = PendingIntent.getActivity(ctx, (title + pkg).hashCode(), intent, pendingFlags())
+        val pending = PendingIntent.getActivity(ctx, (title + pkg + path + message).hashCode(), intent, pendingFlags())
 
         val b = NotificationCompat.Builder(ctx, CH_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_shield)
@@ -94,7 +95,7 @@ object Notifier {
             )
             b.addAction(0, "Désinstaller", del)
         }
-        runCatching { NotificationManagerCompat.from(ctx).notify((title + pkg).hashCode(), b.build()) }
+        runCatching { NotificationManagerCompat.from(ctx).notify((title + pkg + path + message).hashCode(), b.build()) }
 
         SunuAccessibilityService.instance?.let { svc -> runCatching { svc.startActivity(intent) } }
     }

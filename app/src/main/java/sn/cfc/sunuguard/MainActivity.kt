@@ -58,6 +58,7 @@ import sn.cfc.sunuguard.ui.Level
 import sn.cfc.sunuguard.ui.NetworkScreen
 import sn.cfc.sunuguard.ui.ScanScreen
 import sn.cfc.sunuguard.ui.ShieldIcons
+import sn.cfc.sunuguard.ui.ShieldScreen
 import sn.cfc.sunuguard.ui.ShieldTheme
 import sn.cfc.sunuguard.ui.StatusChip
 
@@ -121,7 +122,8 @@ private fun ShieldRoot(resumeTick: Int) {
         Tab("Accueil", Icons.Filled.Home),
         Tab("Analyse", Icons.Filled.Search),
         Tab("Appels", Icons.Filled.Call),
-        Tab("Pare-feu", Icons.Filled.Lock)
+        Tab("Pare-feu", Icons.Filled.Lock),
+        Tab("Liens & APK", ShieldIcons.Shield)
     )
 
     Scaffold(
@@ -169,7 +171,7 @@ private fun ShieldRoot(resumeTick: Int) {
                             selected = tab == i,
                             onClick = { tab = i },
                             icon = { Icon(t.icon, contentDescription = null) },
-                            label = { Text(t.label) },
+                            label = { Text(t.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.onPrimary,
                                 indicatorColor = MaterialTheme.colorScheme.primary,
@@ -195,7 +197,8 @@ private fun ShieldRoot(resumeTick: Int) {
                 )
                 1 -> ScanScreen(report, scanning, scan)
                 2 -> CallsScreen(status, tick) { showActivation = true }
-                else -> NetworkScreen(status, tick, refresh)
+                3 -> NetworkScreen(status, tick, refresh)
+                else -> ShieldScreen(status, tick, { showActivation = true }, refresh)
             }
         }
     }

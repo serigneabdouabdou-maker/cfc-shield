@@ -12,6 +12,11 @@ Application Android anti-intrusion et anti-arnaque, conçue après l'analyse d'u
   noms aléatoires, empreintes et paquets malveillants connus, verrouillage, débogage USB, correctifs.
 - **Filtre d'appels** : liste d'arnaques + liste noire personnelle, numéros masqués, appels internationaux.
 - **Pare-feu réseau** : VPN local de filtrage DNS (rien ne sort du téléphone).
+- **Bouclier anti-APK** : analyse chaque APK téléchargé (navigateur, WhatsApp, Telegram, Bluetooth) avant installation :
+  permissions, services d'accessibilité, administrateur, charge chiffrée cachée, imitation de nom, empreinte connue.
+  Aussi disponible via « Ouvrir avec / Partager vers CFC-Shield ».
+- **Détecteur de liens piégés** : lit les liens des notifications de messagerie (jamais le texte), détecte imitation de marque,
+  sous-domaines jetables, extensions douteuses, liens raccourcis, téléchargements directs ; les liens dangereux sont bloqués au pare-feu.
 
 ## Compilation
 Chaque `push` sur `master` compile l'APK dans GitHub Actions et le publie dans les Releases.

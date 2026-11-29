@@ -22,6 +22,7 @@ import sn.cfc.sunuguard.data.EventLog
 import sn.cfc.sunuguard.data.MoneyApps
 import sn.cfc.sunuguard.data.Prefs
 import sn.cfc.sunuguard.data.ShieldEvent
+import sn.cfc.sunuguard.shield.ApkWatcher
 
 /**
  * Protection en TEMPS RÉEL (service permanent).
@@ -38,6 +39,7 @@ class ShieldService : Service() {
     private lateinit var worker: HandlerThread
     private lateinit var handler: Handler
     private lateinit var auditor: SecurityAuditor
+    private var apkWatcher: ApkWatcher? = null
 
     private val settingsObserver by lazy {
         object : ContentObserver(handler) {
@@ -61,6 +63,8 @@ class ShieldService : Service() {
     private val periodic = object : Runnable {
         override fun run() {
             checkAdmins()
+            val w = apkWatcher
+            if (w == null) startApkWatcher() else w.sweep()
             handler.postDelayed(this, 60_000L)
         }
     }
@@ -96,6 +100,15 @@ class ShieldService : Service() {
             checkAdmins()
         }
         handler.postDelayed(periodic, 60_000L)
+        handler.post { startApkWatcher() }
+    }
+
+    /** Démarre le bouclier anti-APK dès que l'accès aux fichiers est accordé. */
+    private fun startApkWatcher() {
+        if (apkWatcher != null || !sn.cfc.sunuguard.Protection.allFilesAccess(this)) return
+        apkWatcher = ApkWatcher(this, handler).also { it.start() }
+        EventLog.add(this, ShieldEvent.Kind.FILE, ShieldEvent.Severity.INFO,
+            "Bouclier anti-APK activé", "Les fichiers téléchargés sont analysés avant installation.")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -119,6 +132,7 @@ class ShieldService : Service() {
 
     override fun onDestroy() {
         running = false
+        apkWatcher?.stop()
         runCatching { contentResolver.unregisterContentObserver(settingsObserver) }
         runCatching { unregisterReceiver(packageReceiver) }
         handler.removeCallbacksAndMessages(null)

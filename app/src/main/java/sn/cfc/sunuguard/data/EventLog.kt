@@ -12,7 +12,7 @@ data class ShieldEvent(
     val title: String,
     val detail: String
 ) {
-    enum class Kind { INTRUSION, APP, CALL, NETWORK, SYSTEM }
+    enum class Kind { INTRUSION, APP, CALL, NETWORK, SYSTEM, FILE, LINK }
     enum class Severity { INFO, WARN, DANGER }
 }
 

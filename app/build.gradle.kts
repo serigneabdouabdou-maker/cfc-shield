@@ -11,8 +11,8 @@ android {
         applicationId = "sn.cfc.sunuguard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.3-lab"
+        versionCode = 4
+        versionName = "0.4-lab"
     }
 
     buildTypes {

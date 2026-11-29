@@ -57,6 +57,7 @@ class AlertActivity : ComponentActivity() {
         val message = intent.getStringExtra(EXTRA_MESSAGE) ?: "Une menace a été détectée sur ce téléphone."
         val pkg = intent.getStringExtra(EXTRA_PKG)
         val kind = intent.getStringExtra(EXTRA_KIND) ?: KIND_GENERIC
+        val path = intent.getStringExtra(EXTRA_PATH)
 
         val red = Color(0xFF7F1D1D)
         val white = Color(0xFFFFFFFF)
@@ -84,11 +85,23 @@ class AlertActivity : ComponentActivity() {
                         Modifier.fillMaxWidth().background(Color(0x33000000), RoundedCornerShape(14.dp)).padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf(
-                            "Coupez le Wi-Fi et les données mobiles.",
-                            "Désactivez l'application en cause (bouton ci-dessous).",
-                            "Ne validez aucune opération et appelez le service client de votre opérateur."
-                        ).forEachIndexed { i, s ->
+                        when (kind) {
+                            KIND_FILE -> listOf(
+                                "N'ouvrez pas ce fichier et ne l'installez pas.",
+                                "Supprimez-le (bouton ci-dessous).",
+                                "Prévenez la personne qui vous l'a envoyé : son téléphone est peut-être infecté."
+                            )
+                            KIND_LINK -> listOf(
+                                "N'ouvrez pas ce lien, même s'il vient d'un proche.",
+                                "Ne saisissez jamais votre code Wave ou bancaire sur un site reçu par message.",
+                                "Supprimez le message et prévenez l'expéditeur."
+                            )
+                            else -> listOf(
+                                "Coupez le Wi-Fi et les données mobiles.",
+                                "Désactivez l'application en cause (bouton ci-dessous).",
+                                "Ne validez aucune opération et appelez le service client de votre opérateur."
+                            )
+                        }.forEachIndexed { i, s ->
                             Row { Text("${i + 1}.  $s", style = MaterialTheme.typography.bodyMedium, color = white) }
                         }
                     }
@@ -98,6 +111,17 @@ class AlertActivity : ComponentActivity() {
                         Button(onClick = { safeStart(Protection.accessibilitySettingsIntent()); finish() },
                             colors = btnColors, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                             Text("Désactiver le contrôle de l'écran")
+                        }
+                    }
+                    if (kind == KIND_FILE && path != null) {
+                        Button(onClick = {
+                            val ok = runCatching { java.io.File(path).delete() }.getOrDefault(false)
+                            android.widget.Toast.makeText(this@AlertActivity,
+                                if (ok) "Fichier supprimé" else "Suppression impossible : supprimez-le depuis Fichiers",
+                                android.widget.Toast.LENGTH_LONG).show()
+                            finish()
+                        }, colors = btnColors, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                            Text("Supprimer ce fichier")
                         }
                     }
                     if (pkg != null) {
@@ -139,5 +163,8 @@ class AlertActivity : ComponentActivity() {
         const val KIND_GENERIC = "generic"
         const val KIND_ACCESSIBILITY = "accessibility"
         const val KIND_APP = "app"
+        const val KIND_FILE = "file"
+        const val KIND_LINK = "link"
+        const val EXTRA_PATH = "path"
     }
 }

@@ -26,6 +26,8 @@ object ScamDatabase {
     // Listes personnelles de l'utilisateur (modifiables dans l'appli)
     private val userNumbers = linkedSetOf<String>()
     private val userDomains = linkedSetOf<String>()
+    // Domaines bloqués automatiquement par le détecteur de liens (liens piégés reçus)
+    private val autoDomains = linkedSetOf<String>()
 
     @Volatile private var loaded = false
 
@@ -49,6 +51,7 @@ object ScamDatabase {
                 val o = JSONObject(raw)
                 o.optJSONArray("numbers")?.let { a -> for (i in 0 until a.length()) userNumbers.add(a.optString(i)) }
                 o.optJSONArray("domains")?.let { a -> for (i in 0 until a.length()) userDomains.add(a.optString(i)) }
+                o.optJSONArray("auto")?.let { a -> for (i in 0 until a.length()) autoDomains.add(a.optString(i)) }
             }
         }
         loaded = true
@@ -59,7 +62,7 @@ object ScamDatabase {
     @Synchronized
     fun stats() = Stats(
         scamNumbers.size + userNumbers.size,
-        scamDomains.size + c2Hosts.size + userDomains.size,
+        scamDomains.size + c2Hosts.size + userDomains.size + autoDomains.size,
         badApkHashes.size,
         badPackages.size
     )
@@ -76,7 +79,7 @@ object ScamDatabase {
         synchronized(this) {
             var cur = h
             while (true) {
-                if (cur in scamDomains || cur in c2Hosts || cur in userDomains) return true
+                if (cur in scamDomains || cur in c2Hosts || cur in userDomains || cur in autoDomains) return true
                 val dot = cur.indexOf('.')
                 if (dot < 0) return false
                 cur = cur.substring(dot + 1)
@@ -122,9 +125,21 @@ object ScamDatabase {
         return added
     }
 
+    /** Ajout automatique d'un domaine piégé détecté dans un message (bloqué ensuite par le pare-feu). */
+    @Synchronized
+    fun addAutoDomain(context: Context, domain: String): Boolean {
+        val d = domain.lowercase().trim().trimEnd('.')
+        if (d.isEmpty() || !d.contains('.')) return false
+        val added = autoDomains.add(d)
+        if (added) persistUser(context)
+        return added
+    }
+
+    @Synchronized fun autoDomains(): List<String> = autoDomains.toList()
+
     @Synchronized
     fun removeUserDomain(context: Context, d: String) {
-        userDomains.remove(d); persistUser(context)
+        userDomains.remove(d); autoDomains.remove(d); persistUser(context)
     }
 
     /** Fusionne une charge JSON venue du serveur. */
@@ -160,6 +175,7 @@ object ScamDatabase {
         val o = JSONObject()
             .put("numbers", JSONArray(userNumbers.toList()))
             .put("domains", JSONArray(userDomains.toList()))
+            .put("auto", JSONArray(autoDomains.toList()))
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_USER, o.toString()).apply()
     }

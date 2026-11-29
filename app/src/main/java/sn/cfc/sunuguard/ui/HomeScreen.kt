@@ -148,6 +148,20 @@ fun HomeScreen(
                 ) { if (status.callFilter) onOpenTab(2) else onOpenActivation() }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 ModuleRow(
+                    ShieldIcons.Shield, "Bouclier anti-APK",
+                    "Analyse les applis téléchargées avant installation",
+                    if (status.apkShield) "Actif" else "Inactif",
+                    if (status.apkShield) Level.SAFE else Level.WARN
+                ) { onOpenTab(4) }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                ModuleRow(
+                    Icons.Filled.Search, "Détecteur de liens piégés",
+                    "SMS, WhatsApp, Telegram : liens dangereux bloqués",
+                    if (status.linkGuard) "Actif" else "Inactif",
+                    if (status.linkGuard) Level.SAFE else Level.WARN
+                ) { onOpenTab(4) }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                ModuleRow(
                     Icons.Filled.Lock, "Pare-feu réseau",
                     "Coupe les sites piégés et les serveurs espions",
                     if (status.firewall) "Actif" else "Inactif",

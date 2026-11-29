@@ -57,6 +57,7 @@ fun ActivationScreen(status: Protection.Status, onChanged: () -> Unit) {
         roleRefused = r.resultCode != Activity.RESULT_OK && !Protection.callRoleHeld(ctx)
         onChanged()
     }
+    val storageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onChanged() }
     val vpnLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) Protection.startFirewall(ctx)
         onChanged()
@@ -81,7 +82,7 @@ fun ActivationScreen(status: Protection.Status, onChanged: () -> Unit) {
             }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Autoriser les notifications") }
         }
 
-        if (Protection.needsRestrictedSettingsStep && !status.accessibility) {
+        if (Protection.needsRestrictedSettingsStep && (!status.accessibility || !status.linkGuard)) {
             StepCard(
                 n++, "Débloquer les « paramètres restreints »",
                 "Sur Android 13 et plus, une appli installée hors Play Store ne peut pas recevoir l'accessibilité " +
@@ -135,6 +136,39 @@ fun ActivationScreen(status: Protection.Status, onChanged: () -> Unit) {
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Choisir dans les applis par défaut") }
                 }
             }
+        }
+
+        StepCard(
+            n++, "Bouclier anti-APK",
+            "Analyse chaque application téléchargée (navigateur, WhatsApp, Telegram, Bluetooth) avant son installation. " +
+                "Android demande pour cela « l'accès à tous les fichiers » : CFC-Shield ne lit que les fichiers d'applications.",
+            status.apkShield,
+            steps = listOf(
+                "Touchez le bouton ci-dessous.",
+                "Activez « Autoriser l'accès pour gérer tous les fichiers » pour CFC-Shield.",
+                "Revenez ici avec la flèche retour."
+            )
+        ) {
+            Button(onClick = {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    if (!ctx.safeStart(Protection.allFilesIntent(ctx))) Protection.allFilesFallbackIntent()?.let { ctx.safeStart(it) }
+                } else storageLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Autoriser l'analyse des téléchargements") }
+        }
+
+        StepCard(
+            n++, "Détecteur de liens piégés",
+            "Vérifie les liens reçus par SMS, WhatsApp, Telegram… CFC-Shield lit seulement les liens : " +
+                "le texte de vos messages n'est ni enregistré ni envoyé.",
+            status.linkGuard,
+            steps = listOf(
+                "Touchez le bouton ci-dessous (« Accès aux notifications »).",
+                "Choisissez « CFC-Shield — Détecteur de liens » et activez-le, puis « Autoriser ».",
+                "Si c'est grisé : faites d'abord l'étape « paramètres restreints » plus haut."
+            )
+        ) {
+            Button(onClick = { ctx.safeStart(Protection.notificationAccessIntent()) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Ouvrir l'accès aux notifications") }
         }
 
         StepCard(
