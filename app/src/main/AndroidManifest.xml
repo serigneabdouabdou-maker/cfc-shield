@@ -31,6 +31,9 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- Mises à jour CFC sans Play Store : l'utilisateur confirme chaque installation -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <application
         android:name=".ShieldApp"
         android:allowBackup="false"

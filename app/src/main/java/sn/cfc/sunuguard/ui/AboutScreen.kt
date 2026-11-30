@@ -126,6 +126,9 @@ fun AboutScreen(onOpenActivation: () -> Unit) {
             }
         }
 
+        SectionTitle("Mises à jour")
+        UpdateSettingsCard()
+
         SectionTitle("Sources et licences")
         ShieldCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

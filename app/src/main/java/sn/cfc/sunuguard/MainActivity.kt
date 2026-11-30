@@ -85,6 +85,8 @@ class MainActivity : FragmentActivity() {
     private var locked by mutableStateOf(false)
     private var stoppedAt = 0L
     private var prompting = false
+    /** État des mises à jour (télécommande Supabase). */
+    private var updState by mutableStateOf<sn.cfc.sunuguard.update.UpdateManager.State?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,10 +94,13 @@ class MainActivity : FragmentActivity() {
         Protection.startRealtime(this)
         handleIntent(intent)
         locked = Prefs.appLock(this) && AppLock.available(this)
+        updState = sn.cfc.sunuguard.update.UpdateManager.cached(this)
         val guard = guardFor(this)
         setContent {
             ShieldTheme {
+                val upd = updState
                 if (locked) LockScreen { unlock() }
+                else if (upd != null && upd.mandatory) sn.cfc.sunuguard.ui.MandatoryUpdateScreen(upd)
                 else CompositionLocalProvider(LocalSensitiveGuard provides guard) {
                     ShieldRoot(resumeTick, dialRequest) { dialRequest = null }
                 }
@@ -120,6 +125,10 @@ class MainActivity : FragmentActivity() {
         resumeTick++
         Protection.startRealtime(this)
         if (locked) unlock()
+        Thread({
+            val s = runCatching { sn.cfc.sunuguard.update.UpdateManager.check(applicationContext) }.getOrNull()
+            if (s != null) runOnUiThread { updState = s }
+        }, "cfc-update-ui").start()
     }
 
     override fun onStop() {

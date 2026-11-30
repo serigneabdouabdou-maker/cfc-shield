@@ -3,6 +3,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Numéro de version : fourni par GitHub Actions (CFC_BUILD = numéro du build + 100).
+val cfcBuild = (System.getenv("CFC_BUILD") ?: "7").toInt()
+val keystoreFile = System.getenv("CFC_KEYSTORE")?.let { file(it) }
+val signingPassword = System.getenv("CFC_SIGNING_PASSWORD")
+
 android {
     namespace = "sn.cfc.sunuguard"
     compileSdk = 34
@@ -11,13 +16,32 @@ android {
         applicationId = "sn.cfc.sunuguard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.6-lab"
+        versionCode = cfcBuild
+        versionName = "0.7.$cfcBuild"
+
+        // Télécommande CFC (Supabase) et dépôt des versions (GitHub). Clés publiques par conception.
+        buildConfigField("String", "SUPABASE_URL", "\"https://dbtrleunnbbiudycwshd.supabase.co\"")
+        buildConfigField("String", "SUPABASE_KEY", "\"sb_publishable_ZVzn360JKshYx0lHrk-hQw_nZqGG0Zv\"")
+        buildConfigField("String", "UPDATE_REPO", "\"serigneabdouabdou-maker/cfc-shield\"")
+    }
+
+    signingConfigs {
+        create("cfc") {
+            if (keystoreFile != null && keystoreFile.exists() && signingPassword != null) {
+                storeFile = keystoreFile
+                storePassword = signingPassword
+                keyAlias = "cfc-shield"
+                keyPassword = signingPassword
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Clé officielle CFC si disponible ; sinon clé de test (versions refusées par le système de mise à jour).
+            signingConfig = if (keystoreFile != null && keystoreFile.exists() && signingPassword != null)
+                signingConfigs.getByName("cfc") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -29,6 +53,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"

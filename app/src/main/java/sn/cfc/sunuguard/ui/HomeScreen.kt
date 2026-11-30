@@ -123,6 +123,8 @@ fun HomeScreen(
             }
         }
 
+        UpdateHomeCard(0)
+
         Spacer(Modifier.height(12.dp))
         ShieldCard(borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)) {
             Column(Modifier.padding(16.dp)) {
