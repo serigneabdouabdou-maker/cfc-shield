@@ -15,7 +15,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
@@ -28,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import sn.cfc.sunuguard.Protection
 import sn.cfc.sunuguard.audit.AuditReport
@@ -44,6 +47,7 @@ fun HomeScreen(
     onOpenActivation: () -> Unit,
     onOpenTab: (tab: Int, sub: Int) -> Unit
 ) {
+    val ctx = LocalContext.current
     val dangers = report?.dangers ?: 0
     val score = report?.score ?: lastScore
     val overall = when {
@@ -119,6 +123,31 @@ fun HomeScreen(
             }
         }
 
+        Spacer(Modifier.height(12.dp))
+        ShieldCard(borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)) {
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(ShieldIcons.ShieldCheck, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Ouvrir Wave en sécurité", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Contrôle express avant chaque opération : écran, partage, appel, applis dangereuses.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { ctx.safeStart(android.content.Intent(ctx, sn.cfc.sunuguard.SafeLaunchActivity::class.java)) },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) { Text("Vérifier et ouvrir") }
+                    androidx.compose.material3.OutlinedButton(onClick = {
+                        val ok = sn.cfc.sunuguard.SafeLaunchActivity.pinShortcut(ctx)
+                        android.widget.Toast.makeText(ctx, if (ok) "Raccourci proposé sur l'écran d'accueil"
+                            else "Votre écran d'accueil n'accepte pas les raccourcis", android.widget.Toast.LENGTH_LONG).show()
+                    }, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) { Text("Raccourci") }
+                }
+            }
+        }
+
         SectionTitle("Modules de protection")
         ShieldCard {
             Column {
@@ -178,6 +207,37 @@ fun HomeScreen(
                 ModuleRow(
                     Icons.Filled.Lock, "Pare-feu réseau",
                     "Coupe les sites piégés et les serveurs espions",
+                    if (status.firewall) "Actif" else "Inactif",
+                    if (status.firewall) Level.SAFE else Level.WARN
+                ) { onOpenTab(2, 2) }
+            }
+        }
+
+        SectionTitle("Outils du laboratoire")
+        ShieldCard {
+            Column {
+                ModuleRow(
+                    Icons.Filled.List, "Boîte noire",
+                    "Qui était à l'écran, à quelle heure : la séquence exacte d'un vol",
+                    if (sn.cfc.sunuguard.forensic.BlackBox.hasAccess(ctx)) "Actif" else "Inactif",
+                    if (sn.cfc.sunuguard.forensic.BlackBox.hasAccess(ctx)) Level.SAFE else Level.WARN
+                ) { onOpenTab(3, 1) }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                ModuleRow(
+                    Icons.Filled.Share, "Rapport forensique PDF",
+                    "Rapport signé SHA-256 aux couleurs de CFC, pour le client ou la plainte",
+                    "Ouvrir", Level.INFO
+                ) { onOpenTab(3, 2) }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                ModuleRow(
+                    Icons.Filled.Search, "Labo APK",
+                    "Dissèque un APK : serveurs cachés, clés, capacités, fiche d'indicateurs",
+                    "Ouvrir", Level.INFO
+                ) { onOpenTab(2, 4) }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                ModuleRow(
+                    Icons.Filled.Lock, "Réseau par application",
+                    "Quelle appli contacte quels sites, coupure par appli",
                     if (status.firewall) "Actif" else "Inactif",
                     if (status.firewall) Level.SAFE else Level.WARN
                 ) { onOpenTab(2, 2) }

@@ -28,6 +28,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -113,6 +117,8 @@ fun AboutScreen(onOpenActivation: () -> Unit) {
             Column {
                 ContactRow(ShieldIcons.ShieldCheck, "Activer la protection totale", "Étapes guidées", onOpenActivation)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                AppLockRow()
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 val st = ScamDatabase.stats()
                 val sw = StalkerwareDb.counts()
                 ContactRow(ShieldIcons.Shield, "Base de menaces",
@@ -154,5 +160,36 @@ private fun ContactRow(icon: ImageVector, title: String, value: String, onClick:
             Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (onClick != null) Icon(Icons.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+
+/** Interrupteur « Verrouiller CFC-Shield » : activer et désactiver demandent l'empreinte ou le code. */
+@Composable
+private fun AppLockRow() {
+    val ctx = LocalContext.current
+    val activity = ctx as? androidx.fragment.app.FragmentActivity
+    var on by remember { mutableStateOf(sn.cfc.sunuguard.data.Prefs.appLock(ctx)) }
+    val available = remember { sn.cfc.sunuguard.AppLock.available(ctx) }
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Filled.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Verrouiller CFC-Shield", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            Text(if (available) "Empreinte ou code pour ouvrir l'appli, couper le pare-feu ou faire confiance à une appli"
+                else "Configurez d'abord un verrouillage d'écran sur le téléphone",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        androidx.compose.material3.Switch(checked = on, enabled = available && activity != null, onCheckedChange = { want ->
+            activity?.let {
+                sn.cfc.sunuguard.AppLock.authenticate(it, if (want) "Activer le verrouillage" else "Désactiver le verrouillage", {
+                    sn.cfc.sunuguard.data.Prefs.setAppLock(ctx, want); on = want
+                    sn.cfc.sunuguard.data.EventLog.add(ctx, sn.cfc.sunuguard.data.ShieldEvent.Kind.SYSTEM,
+                        if (want) sn.cfc.sunuguard.data.ShieldEvent.Severity.INFO else sn.cfc.sunuguard.data.ShieldEvent.Severity.WARN,
+                        if (want) "Verrouillage activé" else "Verrouillage désactivé", "Accès à CFC-Shield par empreinte ou code.")
+                })
+            }
+        })
     }
 }

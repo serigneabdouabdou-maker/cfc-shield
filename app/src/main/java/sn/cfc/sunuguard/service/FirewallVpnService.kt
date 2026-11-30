@@ -19,6 +19,8 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import sn.cfc.sunuguard.net.NetLog
 import java.util.concurrent.Executors
 
 /**
@@ -93,6 +95,7 @@ class FirewallVpnService : VpnService() {
 
     private fun stopVpn() {
         running = false
+        runCatching { NetLog.save(this) }
         reader?.interrupt()
         reader = null
         runCatching { tun?.close() }
@@ -129,11 +132,16 @@ class FirewallVpnService : VpnService() {
         if (ip.dstPort != 53) return
         val query = ip.payload
         val qname = Dns.questionName(query) ?: return
+        val uid = ownerUid(ip)
+        val pkg = if (uid >= 0) runCatching { packageManager.getPackagesForUid(uid)?.firstOrNull() }.getOrNull() else null
 
-        if (ScamDatabase.isScamDomain(qname) || sn.cfc.sunuguard.data.StalkerwareDb.isTrackerHost(qname)) {
+        val malicious = ScamDatabase.isScamDomain(qname) || sn.cfc.sunuguard.data.StalkerwareDb.isTrackerHost(qname)
+        val appBlocked = pkg != null && pkg in Prefs.netBlockedApps(this)
+        if (uid >= 0) runCatching { NetLog.record(this, uid, qname, malicious || appBlocked) }
+        if (malicious || appBlocked) {
             val reply = Dns.nxdomain(query) ?: return
             write(out, Ipv4Udp.build(ip.dst, ip.src, 53, ip.srcPort, reply))
-            onBlocked(qname)
+            if (malicious) onBlocked(qname, pkg)
             return
         }
         pool.execute {
@@ -163,16 +171,29 @@ class FirewallVpnService : VpnService() {
     @Synchronized
     private fun write(out: FileOutputStream, packet: ByteArray) = out.write(packet)
 
-    private fun onBlocked(domain: String) {
+    /** Android 10+ : quelle application a envoyé cette requête DNS. */
+    private fun ownerUid(ip: Ipv4Udp.Packet): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return -1
+        return runCatching {
+            val cm = getSystemService(ConnectivityManager::class.java)
+            cm.getConnectionOwnerUid(OsConstants.IPPROTO_UDP,
+                InetSocketAddress(InetAddress.getByAddress(ip.src), ip.srcPort),
+                InetSocketAddress(InetAddress.getByAddress(ip.dst), ip.dstPort))
+        }.getOrDefault(-1)
+    }
+
+    private fun onBlocked(domain: String, pkg: String?) {
         Prefs.incBlockedDns(this)
         val now = System.currentTimeMillis()
         synchronized(lastNotified) {
             if (now - (lastNotified[domain] ?: 0L) < 5 * 60_000L) return
             lastNotified[domain] = now
         }
-        EventLog.add(this, ShieldEvent.Kind.NETWORK, ShieldEvent.Severity.DANGER, "Site malveillant bloqué", domain)
+        val who = pkg?.let { p -> runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(p, 0)).toString() }.getOrNull() ?: p }
+        EventLog.add(this, ShieldEvent.Kind.NETWORK, ShieldEvent.Severity.DANGER, "Site malveillant bloqué",
+            domain + (who?.let { " — demandé par $it ($pkg)" } ?: ""))
         Notifier.info(this, domain.hashCode(), "Connexion dangereuse bloquée",
-            "Une application a tenté de joindre $domain, connu comme malveillant. La connexion a été coupée.")
+            "${who ?: "Une application"} a tenté de joindre $domain, connu comme malveillant. La connexion a été coupée.")
     }
 
     companion object {

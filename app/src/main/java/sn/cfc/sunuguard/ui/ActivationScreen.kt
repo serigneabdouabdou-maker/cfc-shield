@@ -223,6 +223,16 @@ fun ActivationScreen(status: Protection.Status, onChanged: () -> Unit) {
                 if (!ctx.safeStart(Protection.batteryIntent(ctx))) ctx.safeStart(Protection.appDetailsIntent(ctx))
             }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Autoriser en arrière-plan") }
         }
+
+        StepCard(
+            n++, "Boîte noire",
+            "Enregistre quelle appli était à l'écran et à quelle heure. Après un vol, elle prouve la séquence exacte.",
+            status.blackBox,
+            listOf("Choisissez CFC-Shield dans la liste", "Activez « Autoriser l'accès aux données d'utilisation »")
+        ) {
+            Button(onClick = { ctx.safeStart(sn.cfc.sunuguard.forensic.BlackBox.accessIntent()) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Activer la boîte noire") }
+        }
         Spacer(Modifier.height(24.dp))
     }
 }

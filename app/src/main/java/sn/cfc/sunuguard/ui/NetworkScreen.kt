@@ -1,6 +1,10 @@
 package sn.cfc.sunuguard.ui
 
 import android.app.Activity
+import android.os.Build
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.TextButton
+import sn.cfc.sunuguard.net.NetLog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +51,7 @@ import sn.cfc.sunuguard.data.ShieldEvent
 @Composable
 fun NetworkScreen(status: Protection.Status, tick: Int, onChanged: () -> Unit) {
     val ctx = LocalContext.current
+    val guard = sn.cfc.sunuguard.LocalSensitiveGuard.current
     var local by remember { mutableIntStateOf(0) }
     val refresh = tick + local
     var domain by remember { mutableStateOf("") }
@@ -80,7 +85,7 @@ fun NetworkScreen(status: Protection.Status, tick: Int, onChanged: () -> Unit) {
                         val prep = Protection.vpnPrepareIntent(ctx)
                         if (prep != null) vpnLauncher.launch(prep) else { Protection.startFirewall(ctx); onChanged() }
                     } else {
-                        Protection.stopFirewall(ctx); onChanged()
+                        guard.require("Couper le pare-feu") { Protection.stopFirewall(ctx); onChanged() }
                     }
                 })
             }
@@ -91,6 +96,8 @@ fun NetworkScreen(status: Protection.Status, tick: Int, onChanged: () -> Unit) {
             StatTile("${Prefs.blockedDnsCount(ctx)}", "connexions bloquées", Modifier.weight(1f))
             StatTile("${ScamDatabase.stats().domains}", "domaines dangereux", Modifier.weight(1f))
         }
+
+        AppNetworkSection(status.firewall, refresh) { local++ }
 
         SectionTitle("Bloquer un site")
         ShieldCard {
@@ -145,5 +152,86 @@ fun NetworkScreen(status: Protection.Status, tick: Int, onChanged: () -> Unit) {
             modifier = Modifier.padding(horizontal = 4.dp)
         )
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+
+/** Journal réseau par application + coupure par appli (Android 10+). */
+@Composable
+private fun AppNetworkSection(firewallOn: Boolean, refresh: Int, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    var showSystem by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf<Int?>(null) }
+    var showAll by remember { mutableStateOf(false) }
+    val apps = remember(refresh) { NetLog.snapshot(ctx) }
+    val blocked = remember(refresh) { Prefs.netBlockedApps(ctx) }
+    SectionTitle("Applications et réseau")
+    ShieldCard {
+        Column(Modifier.padding(vertical = 8.dp)) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                EmptyState("Le journal par application demande Android 10 ou plus récent.")
+                return@Column
+            }
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (firewallOn) "Quelle appli contacte quels sites, depuis le ${java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.FRENCH).format(java.util.Date(NetLog.since))}."
+                    else "Activez le pare-feu pour voir quelle appli contacte quels sites.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f))
+                TextButton(onClick = { NetLog.clear(ctx); onChanged() }) { Text("Remettre à zéro") }
+            }
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Afficher les applis système", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                Switch(checked = showSystem, onCheckedChange = { showSystem = it })
+            }
+            val list = apps.filter { showSystem || !it.system || it.blocked > 0 }
+            if (list.isEmpty()) EmptyState("Aucune requête enregistrée pour l'instant.")
+            (if (showAll) list else list.take(15)).forEach { a ->
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                val isBlocked = a.pkg in blocked
+                Column(Modifier.fillMaxWidth().clickable { expanded = if (expanded == a.uid) null else a.uid }
+                    .padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(a.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Text("${a.queries} requête(s) · ${a.domains.size} site(s)" +
+                                if (a.blocked > 0) " · ${a.blocked} bloquée(s)" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (a.blocked > 0) levelColor(Level.DANGER) else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (!a.pkg.startsWith("uid:") && a.pkg != ctx.packageName && a.uid >= 10000) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Switch(checked = !isBlocked, onCheckedChange = { on ->
+                                    if (on) guard.require("Rétablir Internet pour ${a.label}") { Prefs.setNetBlocked(ctx, a.pkg, false); onChanged() }
+                                    else Prefs.setNetBlocked(ctx, a.pkg, true)
+                                    EventLog.add(ctx, ShieldEvent.Kind.NETWORK, ShieldEvent.Severity.INFO,
+                                        if (on) "Internet rétabli pour une appli" else "Internet coupé pour une appli", "${a.label} (${a.pkg})")
+                                    onChanged()
+                                })
+                                Text(if (isBlocked) "Coupé" else "Autorisé", style = MaterialTheme.typography.labelSmall,
+                                    color = if (isBlocked) levelColor(Level.DANGER) else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    if (expanded == a.uid) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(a.pkg, style = MaterialTheme.typography.labelSmall, fontFamily = Mono, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        a.blockedDomains.take(10).forEach {
+                            Text("bloqué · $it", style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = levelColor(Level.DANGER))
+                        }
+                        a.topDomains(12).forEach { (d, n) ->
+                            Text("$n × $d", style = MaterialTheme.typography.bodySmall, fontFamily = Mono, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            }
+            if (list.size > 15) TextButton(onClick = { showAll = !showAll }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text(if (showAll) "Réduire" else "Tout voir (${list.size})")
+            }
+            Text("« Coupé » refuse les noms de sites demandés par l'appli. Une appli qui joint une adresse IP en dur " +
+                "n'est pas arrêtée par ce filtre.", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        }
     }
 }

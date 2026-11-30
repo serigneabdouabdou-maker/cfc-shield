@@ -41,6 +41,8 @@ class ShieldService : Service() {
     private lateinit var auditor: SecurityAuditor
     private var apkWatcher: ApkWatcher? = null
     private var micGuard: sn.cfc.sunuguard.privacy.MicGuard? = null
+    private var ticks = 0L
+    private var subListener: android.telephony.SubscriptionManager.OnSubscriptionsChangedListener? = null
 
     private val settingsObserver by lazy {
         object : ContentObserver(handler) {
@@ -69,6 +71,10 @@ class ShieldService : Service() {
             if (sn.cfc.sunuguard.net.ThreatFeeds.isStale(this@ShieldService)) {
                 sn.cfc.sunuguard.net.ThreatFeeds.updateAsync(this@ShieldService)
             }
+            ticks++
+            if (ticks % 5 == 0L) runCatching { sn.cfc.sunuguard.forensic.SimWatch.check(this@ShieldService) }
+            if (ticks % 60 == 1L) runCatching { sn.cfc.sunuguard.forensic.BlackBox.archive(this@ShieldService) }
+            if (ticks % 10 == 0L) runCatching { sn.cfc.sunuguard.net.NetLog.save(this@ShieldService) }
             handler.postDelayed(this, 60_000L)
         }
     }
@@ -102,7 +108,10 @@ class ShieldService : Service() {
             checkAccessibility()
             checkNotificationListeners()
             checkAdmins()
+            runCatching { sn.cfc.sunuguard.forensic.SimWatch.check(this) }
+            runCatching { sn.cfc.sunuguard.forensic.BlackBox.archive(this) }
         }
+        watchSubscriptions()
         handler.postDelayed(periodic, 60_000L)
         handler.post { startApkWatcher() }
         micGuard = sn.cfc.sunuguard.privacy.MicGuard(this, handler).also { it.start() }
@@ -133,10 +142,28 @@ class ShieldService : Service() {
         }
     }
 
+    /** Alerte immédiate quand une carte SIM est insérée ou retirée. */
+    private fun watchSubscriptions() {
+        if (!sn.cfc.sunuguard.forensic.SimWatch.granted(this)) return
+        runCatching {
+            val sm = getSystemService(android.telephony.SubscriptionManager::class.java) ?: return
+            val l = object : android.telephony.SubscriptionManager.OnSubscriptionsChangedListener() {
+                override fun onSubscriptionsChanged() {
+                    handler.postDelayed({ runCatching { sn.cfc.sunuguard.forensic.SimWatch.check(this@ShieldService) } }, 3_000L)
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) sm.addOnSubscriptionsChangedListener({ handler.post(it) }, l)
+            else Handler(mainLooper).post { runCatching { sm.addOnSubscriptionsChangedListener(l) } }
+            subListener = l
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
         running = false
+        subListener?.let { l -> runCatching { getSystemService(android.telephony.SubscriptionManager::class.java)?.removeOnSubscriptionsChangedListener(l) } }
+        runCatching { sn.cfc.sunuguard.net.NetLog.save(this) }
         apkWatcher?.stop()
         micGuard?.stop()
         runCatching { contentResolver.unregisterContentObserver(settingsObserver) }

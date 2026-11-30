@@ -105,6 +105,7 @@ fun ScanScreen(report: AuditReport?, scanning: Boolean, onScan: () -> Unit) {
 @Composable
 private fun FindingCard(f: Finding, onRescan: () -> Unit, open: (android.content.Intent) -> Unit) {
     val ctx = LocalContext.current
+    val guard = sn.cfc.sunuguard.LocalSensitiveGuard.current
     val level = when (f.level) {
         Finding.Level.DANGER -> Level.DANGER
         Finding.Level.WARN -> Level.WARN
@@ -134,7 +135,7 @@ private fun FindingCard(f: Finding, onRescan: () -> Unit, open: (android.content
                     }
                     OutlinedButton(onClick = { open(Protection.appDetailsIntent(ctx, pkg)) },
                         modifier = Modifier.heightIn(min = 44.dp)) { Text("Infos") }
-                    TextButton(onClick = { Prefs.trust(ctx, pkg); onRescan() },
+                    TextButton(onClick = { guard.require("Faire confiance à cette appli") { Prefs.trust(ctx, pkg); onRescan() } },
                         modifier = Modifier.heightIn(min = 44.dp)) { Text("C'est moi") }
                 }
             }

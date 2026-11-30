@@ -56,6 +56,7 @@ fun JournalScreen(tick: Int) {
     var onlyAlerts by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
+    val guard = sn.cfc.sunuguard.LocalSensitiveGuard.current
 
     val kinds = listOf(
         null to "Tout", ShieldEvent.Kind.INTRUSION to "Intrusions", ShieldEvent.Kind.CALL to "Appels",
@@ -109,7 +110,10 @@ fun JournalScreen(tick: Int) {
             onDismissRequest = { confirmClear = false },
             title = { Text("Effacer le journal ?") },
             text = { Text("Les ${all.size} événements enregistrés seront supprimés de ce téléphone. Exportez-les avant si vous en avez besoin pour une enquête.") },
-            confirmButton = { TextButton(onClick = { EventLog.clear(ctx); local++; confirmClear = false }) { Text("Effacer") } },
+            confirmButton = { TextButton(onClick = {
+                confirmClear = false
+                guard.require("Effacer le journal") { EventLog.clear(ctx); local++ }
+            }) { Text("Effacer") } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Annuler") } }
         )
     }

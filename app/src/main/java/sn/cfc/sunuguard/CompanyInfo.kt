@@ -14,9 +14,9 @@ object CompanyInfo {
             "spécialisée en sécurité numérique, en maintenance et en réparation de smartphones et d'ordinateurs. " +
             "CFC-Shield est né de l'analyse d'un vrai vol d'argent sur Wave par une fausse mise à jour : " +
             "il protège votre argent mobile, vos appels, vos messages et votre vie privée."
-    const val PHONE = "+221 78 472 33 55"
-    const val PHONE_DIAL = "+221784723355"
-    const val WHATSAPP = "221784723355"
+    const val PHONE = "+221 77 567 47 25"
+    const val PHONE_DIAL = "+221775674725"
+    const val WHATSAPP = "221775674725"
     /** Laisser vide tant qu'il n'y a pas d'adresse e-mail officielle. */
     const val EMAIL = ""
     const val LOCATION = "Mboulougne, Guinguinéo — Kaolack, Sénégal"

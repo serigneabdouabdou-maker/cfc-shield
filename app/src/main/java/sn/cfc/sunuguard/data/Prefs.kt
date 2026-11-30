@@ -54,4 +54,21 @@ object Prefs {
     fun lastScanAt(ctx: Context) = sp(ctx).getLong("last_scan_at", 0L)
     fun saveScan(ctx: Context, score: Int) =
         sp(ctx).edit().putInt("last_score", score).putLong("last_scan_at", System.currentTimeMillis()).apply()
+
+    // --- Verrouillage de CFC-Shield ---
+    fun appLock(ctx: Context) = sp(ctx).getBoolean("app_lock", false)
+    fun setAppLock(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("app_lock", v).apply()
+
+    // --- Journal réseau : applis coupées d'Internet (résolution DNS refusée) ---
+    fun netBlockedApps(ctx: Context): Set<String> = sp(ctx).getStringSet("net_blocked", emptySet())?.toSet() ?: emptySet()
+    fun setNetBlocked(ctx: Context, pkg: String, blocked: Boolean) {
+        val cur = netBlockedApps(ctx)
+        sp(ctx).edit().putStringSet("net_blocked", if (blocked) cur + pkg else cur - pkg).apply()
+    }
+
+    // --- Rapport : dernier nom de client / référence saisis ---
+    fun reportClient(ctx: Context) = sp(ctx).getString("report_client", "") ?: ""
+    fun reportRef(ctx: Context) = sp(ctx).getString("report_ref", "") ?: ""
+    fun saveReportMeta(ctx: Context, client: String, ref: String) =
+        sp(ctx).edit().putString("report_client", client).putString("report_ref", ref).apply()
 }

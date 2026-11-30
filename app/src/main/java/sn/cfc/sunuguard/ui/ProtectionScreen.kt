@@ -12,7 +12,7 @@ import androidx.compose.ui.unit.dp
 import sn.cfc.sunuguard.Protection
 import sn.cfc.sunuguard.audit.AuditReport
 
-/** Onglet Protection : Analyse · Vie privée · Pare-feu · Liens & APK. */
+/** Onglet Protection : Analyse · Vie privée · Pare-feu · Liens & APK · Labo. */
 @Composable
 fun ProtectionScreen(
     sub: Int,
@@ -25,7 +25,7 @@ fun ProtectionScreen(
     onOpenActivation: () -> Unit,
     onChanged: () -> Unit
 ) {
-    val tabs = listOf("Analyse", "Vie privée", "Pare-feu", "Liens & APK")
+    val tabs = listOf("Analyse", "Vie privée", "Pare-feu", "Liens & APK", "Labo")
     Column(Modifier.fillMaxWidth()) {
         ScrollableTabRow(selectedTabIndex = sub, edgePadding = 12.dp, containerColor = MaterialTheme.colorScheme.background) {
             tabs.forEachIndexed { i, t -> Tab(selected = sub == i, onClick = { onSub(i) }, text = { Text(t) }) }
@@ -34,7 +34,8 @@ fun ProtectionScreen(
             0 -> ScanScreen(report, scanning, onScan)
             1 -> PrivacyScreen(tick)
             2 -> NetworkScreen(status, tick, onChanged)
-            else -> ShieldScreen(status, tick, onOpenActivation, onChanged)
+            3 -> ShieldScreen(status, tick, onOpenActivation, onChanged)
+            else -> LabScreen()
         }
     }
 }

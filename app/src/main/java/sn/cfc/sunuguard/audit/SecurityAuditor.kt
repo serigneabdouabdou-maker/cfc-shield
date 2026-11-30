@@ -274,33 +274,8 @@ class SecurityAuditor(private val context: Context) {
 
     // ---------------------------------------------------------------- système
 
-    fun auditSystem(): List<Finding> {
-        val out = mutableListOf<Finding>()
-        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        if (km != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !km.isDeviceSecure) {
-            out += Finding(Finding.Level.WARN, Finding.Category.SYSTEM, "Aucun verrouillage d'écran",
-                "Sans code ni empreinte, n'importe qui peut ouvrir vos applis d'argent.")
-        }
-        val adb = runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED, 0) }.getOrDefault(0)
-        if (adb == 1) {
-            out += Finding(Finding.Level.WARN, Finding.Category.SYSTEM, "Débogage USB activé",
-                "Désactivez-le hors du laboratoire : il permet d'installer des applis depuis un ordinateur.")
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            val patch = Build.VERSION.SECURITY_PATCH
-            val date = runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(patch) }.getOrNull()
-            if (date != null) {
-                val ageDays = (System.currentTimeMillis() - date.time) / 86_400_000L
-                out += if (ageDays > 365) {
-                    Finding(Finding.Level.WARN, Finding.Category.SYSTEM, "Correctifs de sécurité anciens",
-                        "Dernier correctif Android : $patch (plus d'un an). Faites les mises à jour officielles.")
-                } else {
-                    Finding(Finding.Level.INFO, Finding.Category.SYSTEM, "Correctifs de sécurité", "Dernier correctif : $patch")
-                }
-            }
-        }
-        return out
-    }
+    /** Intégrité du système : root, démarrage vérifié, débogage, verrouillage, chiffrement, correctifs. */
+    fun auditSystem(): List<Finding> = sn.cfc.sunuguard.forensic.Integrity.check(context).findings
 
     // ---------------------------------------------------------------- utilitaires
 

@@ -2,7 +2,14 @@ package sn.cfc.sunuguard
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Button
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.style.TextAlign
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -60,7 +67,7 @@ import sn.cfc.sunuguard.ui.AboutScreen
 import sn.cfc.sunuguard.ui.ActivationScreen
 import sn.cfc.sunuguard.ui.CfcBrand
 import sn.cfc.sunuguard.ui.HomeScreen
-import sn.cfc.sunuguard.ui.JournalScreen
+import sn.cfc.sunuguard.ui.JournalHub
 import sn.cfc.sunuguard.ui.Level
 import sn.cfc.sunuguard.ui.PhoneScreen
 import sn.cfc.sunuguard.ui.ProtectionScreen
@@ -68,21 +75,30 @@ import sn.cfc.sunuguard.ui.ShieldIcons
 import sn.cfc.sunuguard.ui.ShieldTheme
 import sn.cfc.sunuguard.ui.StatusChip
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     /** Incrémenté à chaque retour dans l'appli : relit l'état réel des protections. */
     private var resumeTick by mutableIntStateOf(0)
     /** Numéro reçu par « Composer » (tel:) à préremplir dans le clavier. */
     private var dialRequest by mutableStateOf<String?>(null)
+    /** Verrouillage de CFC-Shield (empreinte / code du téléphone). */
+    private var locked by mutableStateOf(false)
+    private var stoppedAt = 0L
+    private var prompting = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Protection.startRealtime(this)
         handleIntent(intent)
+        locked = Prefs.appLock(this) && AppLock.available(this)
+        val guard = guardFor(this)
         setContent {
             ShieldTheme {
-                ShieldRoot(resumeTick, dialRequest) { dialRequest = null }
+                if (locked) LockScreen { unlock() }
+                else CompositionLocalProvider(LocalSensitiveGuard provides guard) {
+                    ShieldRoot(resumeTick, dialRequest) { dialRequest = null }
+                }
             }
         }
     }
@@ -98,12 +114,49 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (Prefs.appLock(this) && AppLock.available(this) && stoppedAt > 0 &&
+            System.currentTimeMillis() - stoppedAt > LOCK_AFTER_MS) locked = true
+        stoppedAt = 0L
         resumeTick++
         Protection.startRealtime(this)
+        if (locked) unlock()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!prompting) stoppedAt = System.currentTimeMillis()
+    }
+
+    private fun unlock() {
+        if (prompting) return
+        prompting = true
+        AppLock.authenticate(this, "Déverrouillez pour ouvrir la protection",
+            onSuccess = { prompting = false; locked = false },
+            onFail = { prompting = false })
     }
 
     companion object {
         const val EXTRA_DIAL = "sn.cfc.sunuguard.DIAL"
+        private const val LOCK_AFTER_MS = 60_000L
+    }
+}
+
+@Composable
+private fun LockScreen(onUnlock: () -> Unit) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+            Icon(ShieldIcons.ShieldCheck, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(88.dp))
+            Spacer(Modifier.height(20.dp))
+            Text("CFC-Shield est verrouillé", style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text("Empreinte, visage ou code du téléphone : personne d'autre ne peut couper votre protection.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center)
+            Spacer(Modifier.height(28.dp))
+            Button(onClick = onUnlock, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Déverrouiller") }
+        }
     }
 }
 
@@ -117,6 +170,7 @@ private fun ShieldRoot(resumeTick: Int, dialRequest: String?, onDialUsed: () -> 
     var tab by remember { mutableIntStateOf(0) }
     var phoneSub by remember { mutableIntStateOf(0) }
     var protectionSub by remember { mutableIntStateOf(0) }
+    var journalSub by remember { mutableIntStateOf(0) }
     var showActivation by remember { mutableStateOf(false) }
     var localTick by remember { mutableIntStateOf(0) }
     var report by remember { mutableStateOf<AuditReport?>(null) }
@@ -232,12 +286,12 @@ private fun ShieldRoot(resumeTick: Int, dialRequest: String?, onDialUsed: () -> 
                     status, report, Prefs.lastScanScore(ctx), scanning, events,
                     onScan = scan,
                     onOpenActivation = { showActivation = true },
-                    onOpenTab = { t, s -> tab = t; if (t == 1) phoneSub = s; if (t == 2) protectionSub = s }
+                    onOpenTab = { t, s -> tab = t; if (t == 1) phoneSub = s; if (t == 2) protectionSub = s; if (t == 3) journalSub = s }
                 )
                 1 -> PhoneScreen(status, tick, dialRequest, onDialUsed, refresh, phoneSub) { phoneSub = it }
                 2 -> ProtectionScreen(protectionSub, { protectionSub = it }, status, tick, report, scanning, scan,
                     { showActivation = true }, refresh)
-                3 -> JournalScreen(tick)
+                3 -> JournalHub(journalSub, { journalSub = it }, tick)
                 else -> AboutScreen { showActivation = true }
             }
         }

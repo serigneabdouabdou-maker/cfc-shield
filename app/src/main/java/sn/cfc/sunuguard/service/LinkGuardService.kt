@@ -46,6 +46,7 @@ class LinkGuardService : NotificationListenerService() {
         val pkg = sbn.packageName ?: return
         if (pkg == packageName || pkg == "android" || pkg.startsWith("com.android.systemui")) return
         val text = extractText(sbn.notification?.extras ?: return)
+        if (text.isNotBlank()) runCatching { checkOtpUnderControl(pkg, text) }
         if (text.isBlank() || !text.contains('.')) return
 
         val verdicts = LinkAnalyzer.analyzeText(text).filter { it.level != LinkVerdict.Level.SAFE }
@@ -76,6 +77,30 @@ class LinkGuardService : NotificationListenerService() {
         }
     }
 
+    /**
+     * Alerte « code reçu sous contrôle » : un code de confirmation (OTP, PIN, code Wave…) arrive
+     * alors qu'une appli tierce a le contrôle de l'écran (accessibilité). C'est exactement le moment
+     * où un cheval de Troie bancaire lit le code et valide l'opération. Le code n'est jamais enregistré.
+     */
+    private fun checkOtpUnderControl(pkg: String, text: String) {
+        if (!otpCode.containsMatchIn(text) || !otpWords.containsMatchIn(text)) return
+        val auditor = SecurityAuditor(this)
+        val trusted = sn.cfc.sunuguard.data.Prefs.trustedPackages(this)
+        val controllers = auditor.enabledThirdPartyAccessibility()
+            .filter { it != packageName && !auditor.isSystemPackage(it) && it !in trusted }
+        if (controllers.isEmpty()) return
+        val now = System.currentTimeMillis()
+        if (now - lastOtpAlert < 2 * 60_000L) return
+        lastOtpAlert = now
+        val from = runCatching { auditor.labelOf(pkg) }.getOrDefault(pkg)
+        val who = controllers.joinToString { runCatching { auditor.labelOf(it) }.getOrDefault(it) }
+        val msg = "Un code de confirmation vient d'arriver ($from) alors que « $who » contrôle votre écran. " +
+            "Ne donnez ce code à personne. Si vous n'avez rien demandé, coupez Internet (mode avion) et appelez CFC."
+        EventLog.add(this, ShieldEvent.Kind.INTRUSION, ShieldEvent.Severity.DANGER, "Code reçu sous contrôle",
+            "Code reçu dans $from pendant que $who contrôle l'écran (le code n'est pas enregistré).")
+        Notifier.critical(this, "Code reçu sous contrôle", msg, controllers.firstOrNull(), AlertActivity.KIND_ACCESSIBILITY)
+    }
+
     /** Rassemble le texte visible d'une notification (titre, texte, texte long, lignes, conversations). */
     private fun extractText(extras: Bundle): String {
         val sb = StringBuilder()
@@ -95,5 +120,8 @@ class LinkGuardService : NotificationListenerService() {
 
     companion object {
         @Volatile var running = false
+        @Volatile private var lastOtpAlert = 0L
+        private val otpCode = Regex("""(?<![\d+])\d{4,8}(?!\d)""")
+        private val otpWords = Regex("""(?i)\b(code|otp|pin|verification|vérification|confirmation|confirmer|valider|validation|mot de passe|ne (le )?(partagez|communiquez|donnez)|wave|orange money|max ?it|transaction|retrait|transfert)\b""")
     }
 }

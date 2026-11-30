@@ -30,11 +30,12 @@ object Protection {
         val apkShield: Boolean,
         val linkGuard: Boolean,
         val dialer: Boolean,
-        val phonePerms: Boolean
+        val phonePerms: Boolean,
+        val blackBox: Boolean
     ) {
         val missing: Int
             get() = listOf(notifications, accessibility, callFilter || !callFilterSupported, firewall, battery, apkShield, linkGuard,
-                dialer, phonePerms).count { !it }
+                dialer, phonePerms, blackBox).count { !it }
         val complete: Boolean get() = missing == 0
     }
 
@@ -49,7 +50,8 @@ object Protection {
         apkShield = allFilesAccess(ctx),
         linkGuard = linkGuardEnabled(ctx),
         dialer = sn.cfc.sunuguard.telecom.PhoneAccounts.isDefaultDialer(ctx),
-        phonePerms = sn.cfc.sunuguard.telecom.PhoneAccounts.hasPhonePermissions(ctx)
+        phonePerms = sn.cfc.sunuguard.telecom.PhoneAccounts.hasPhonePermissions(ctx),
+        blackBox = sn.cfc.sunuguard.forensic.BlackBox.hasAccess(ctx)
     )
 
     /** Bouclier anti-APK : accès aux fichiers téléchargés. */

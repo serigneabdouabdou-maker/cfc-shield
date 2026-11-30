@@ -27,6 +27,10 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
 
+    <!-- Boîte noire : statistiques d'utilisation (accès accordé par l'utilisateur dans les réglages) -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
     <application
         android:name=".ShieldApp"
         android:allowBackup="false"
@@ -46,6 +50,27 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Ouvrir Wave en sécurité (raccourci écran d'accueil) -->
+        <activity
+            android:name=".SafeLaunchActivity"
+            android:exported="true"
+            android:label="Wave sécurisé"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="sn.cfc.sunuguard.safe"
+            android:theme="@style/Theme.CfcShield" />
+
+        <!-- Partage des rapports PDF et fiches d'analyse -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <!-- Alerte plein écran -->
         <activity

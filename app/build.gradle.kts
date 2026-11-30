@@ -11,8 +11,8 @@ android {
         applicationId = "sn.cfc.sunuguard"
         minSdk = 24
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.5-lab"
+        versionCode = 6
+        versionName = "0.6-lab"
     }
 
     buildTypes {
@@ -50,4 +50,6 @@ dependencies {
 
     // Analyse des numéros (pays, type de ligne) — Google libphonenumber, Apache 2.0
     implementation("com.googlecode.libphonenumber:libphonenumber:8.13.50")
+    // Verrouillage de CFC-Shield (empreinte, visage, code) — AndroidX Biometric
+    implementation("androidx.biometric:biometric:1.1.0")
 }
