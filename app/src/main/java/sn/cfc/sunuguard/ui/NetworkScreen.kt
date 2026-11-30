@@ -160,6 +160,7 @@ fun NetworkScreen(status: Protection.Status, tick: Int, onChanged: () -> Unit) {
 @Composable
 private fun AppNetworkSection(firewallOn: Boolean, refresh: Int, onChanged: () -> Unit) {
     val ctx = LocalContext.current
+    val guard = sn.cfc.sunuguard.LocalSensitiveGuard.current
     var showSystem by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf<Int?>(null) }
     var showAll by remember { mutableStateOf(false) }
