@@ -72,7 +72,8 @@ class ShieldService : Service() {
                 sn.cfc.sunuguard.net.ThreatFeeds.updateAsync(this@ShieldService)
             }
             ticks++
-            if (ticks % 5 == 0L) runCatching { sn.cfc.sunuguard.forensic.SimWatch.check(this@ShieldService) }
+            if (ticks % 5 == 0L && sn.cfc.sunuguard.licence.Licence.full(this@ShieldService)) runCatching { sn.cfc.sunuguard.forensic.SimWatch.check(this@ShieldService) }
+            if (ticks % 720 == 4L) sn.cfc.sunuguard.licence.Licence.pingAsync(this@ShieldService)
             if (ticks % 60 == 1L) runCatching { sn.cfc.sunuguard.forensic.BlackBox.archive(this@ShieldService) }
             if (ticks % 10 == 0L) runCatching { sn.cfc.sunuguard.net.NetLog.save(this@ShieldService) }
             if (ticks % 30 == 2L) sn.cfc.sunuguard.data.CommunityThreats.syncAsync(this@ShieldService, 25 * 60_000L)
@@ -116,11 +117,13 @@ class ShieldService : Service() {
         watchSubscriptions()
         handler.postDelayed(periodic, 60_000L)
         handler.post { startApkWatcher() }
-        micGuard = sn.cfc.sunuguard.privacy.MicGuard(this, handler).also { it.start() }
+        if (sn.cfc.sunuguard.licence.Licence.full(this)) micGuard = sn.cfc.sunuguard.privacy.MicGuard(this, handler).also { it.start() }
+        sn.cfc.sunuguard.licence.Licence.pingAsync(this)
     }
 
     /** Démarre le bouclier anti-APK dès que l'accès aux fichiers est accordé. */
     private fun startApkWatcher() {
+        if (!sn.cfc.sunuguard.licence.Licence.full(this)) return
         if (apkWatcher != null || !sn.cfc.sunuguard.Protection.allFilesAccess(this)) return
         apkWatcher = ApkWatcher(this, handler).also { it.start() }
         EventLog.add(this, ShieldEvent.Kind.FILE, ShieldEvent.Severity.INFO,
@@ -196,6 +199,7 @@ class ShieldService : Service() {
     }
 
     private fun checkAccessibility() {
+        if (!sn.cfc.sunuguard.licence.Licence.full(this)) return
         val current = auditor.enabledThirdPartyAccessibility().toSet()
         val diff = diffAndSave(KEY_ACC, current)
         val trusted = Prefs.trustedPackages(this)
@@ -214,6 +218,7 @@ class ShieldService : Service() {
     }
 
     private fun checkNotificationListeners() {
+        if (!sn.cfc.sunuguard.licence.Licence.full(this)) return
         val current = runCatching {
             androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(this)
         }.getOrDefault(emptySet()).filter { it != packageName && !auditor.isSystemPackage(it) }.toSet()
@@ -227,6 +232,7 @@ class ShieldService : Service() {
     }
 
     private fun checkAdmins() {
+        if (!sn.cfc.sunuguard.licence.Licence.full(this)) return
         val current = auditor.thirdPartyAdmins()
         val diff = diffAndSave(KEY_ADMIN, current)
         diff.forEach { pkg ->

@@ -50,7 +50,7 @@ import sn.cfc.sunuguard.data.ScamDatabase
 import sn.cfc.sunuguard.data.StalkerwareDb
 
 @Composable
-fun AboutScreen(onOpenActivation: () -> Unit) {
+fun AboutScreen(onOpenLicence: () -> Unit = {}, onOpenActivation: () -> Unit) {
     val ctx = LocalContext.current
     val version = remember {
         runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
@@ -115,6 +115,8 @@ fun AboutScreen(onOpenActivation: () -> Unit) {
         SectionTitle("Protection")
         ShieldCard {
             Column {
+                ContactRow(ShieldIcons.Shield, "Ma licence", licenceSummary(), onOpenLicence)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 ContactRow(ShieldIcons.ShieldCheck, "Activer la protection totale", "Étapes guidées", onOpenActivation)
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 AppLockRow()
@@ -194,5 +196,16 @@ private fun AppLockRow() {
                 })
             }
         })
+    }
+}
+
+
+@Composable
+private fun licenceSummary(): String {
+    val s = sn.cfc.sunuguard.licence.Licence.state(LocalContext.current)
+    return when {
+        s.licenceActive -> "Licence active · ${sn.cfc.sunuguard.licence.Licence.planLabel(s.plan)}"
+        s.inTrial -> "Essai gratuit · ${s.trialDaysLeft} jour(s)"
+        else -> "Mode gratuit · activer un code"
     }
 }

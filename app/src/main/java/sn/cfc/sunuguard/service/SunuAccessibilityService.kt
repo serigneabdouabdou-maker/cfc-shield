@@ -82,6 +82,7 @@ class SunuAccessibilityService : AccessibilityService() {
         !pkg.startsWith("com.android.systemui") && !pkg.contains("inputmethod") && !pkg.contains("keyboard")
 
     private fun inspect(moneyPkg: String) {
+        if (!sn.cfc.sunuguard.licence.Licence.full(this)) return
         val trusted = Prefs.trustedPackages(this)
         val controllers = auditor.enabledThirdPartyAccessibility().filter { it !in trusted }
         val overlay = foreignOverlayPresent()

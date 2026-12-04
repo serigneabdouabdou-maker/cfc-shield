@@ -45,6 +45,7 @@ class LinkGuardService : NotificationListenerService() {
         sbn ?: return
         val pkg = sbn.packageName ?: return
         if (pkg == packageName || pkg == "android" || pkg.startsWith("com.android.systemui")) return
+        if (!sn.cfc.sunuguard.licence.Licence.full(this)) return
         val text = extractText(sbn.notification?.extras ?: return)
         if (text.isNotBlank()) runCatching { checkOtpUnderControl(pkg, text) }
         if (text.isBlank() || !text.contains('.')) return

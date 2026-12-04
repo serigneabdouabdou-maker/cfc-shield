@@ -47,6 +47,12 @@ class FirewallVpnService : VpnService() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (!sn.cfc.sunuguard.licence.Licence.full(this)) {
+            sn.cfc.sunuguard.Notifier.info(this, 7801, "Pare-feu CFC en pause",
+                "L'essai gratuit est terminé : activez une licence CFC pour relancer le pare-feu.")
+            stopSelf()
+            return START_NOT_STICKY
+        }
         startVpn()
         return START_STICKY
     }

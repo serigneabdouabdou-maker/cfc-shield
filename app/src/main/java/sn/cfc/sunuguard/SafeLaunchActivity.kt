@@ -67,6 +67,11 @@ class SafeLaunchActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!sn.cfc.sunuguard.licence.Licence.full(this)) {
+            startActivity(Intent(this, MainActivity::class.java).putExtra(MainActivity.EXTRA_LICENCE, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            finish(); return
+        }
         val target = intent.getStringExtra(EXTRA_PKG) ?: SafeCheck.defaultTarget(this)
         val auditor = SecurityAuditor(this)
         val targetLabel = target?.let { auditor.labelOf(it) } ?: "Wave"

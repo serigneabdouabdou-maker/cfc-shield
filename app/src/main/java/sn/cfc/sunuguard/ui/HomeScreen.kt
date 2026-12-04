@@ -28,6 +28,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -124,6 +128,7 @@ fun HomeScreen(
         }
 
         UpdateHomeCard(0)
+        LicenceHomeCards { onOpenTab(6, 0) }
 
         Spacer(Modifier.height(12.dp))
         ShieldCard(borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)) {
@@ -139,7 +144,10 @@ fun HomeScreen(
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { ctx.safeStart(android.content.Intent(ctx, sn.cfc.sunuguard.SafeLaunchActivity::class.java)) },
+                    Button(onClick = {
+                        if (!sn.cfc.sunuguard.licence.Licence.full(ctx)) onOpenTab(6, 0)
+                        else ctx.safeStart(android.content.Intent(ctx, sn.cfc.sunuguard.SafeLaunchActivity::class.java))
+                    },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) { Text("Vérifier et ouvrir") }
                     androidx.compose.material3.OutlinedButton(onClick = {
                         val ok = sn.cfc.sunuguard.SafeLaunchActivity.pinShortcut(ctx)
@@ -280,4 +288,34 @@ fun ShieldEvent.Severity.toLevel(): Level = when (this) {
     ShieldEvent.Severity.DANGER -> Level.DANGER
     ShieldEvent.Severity.WARN -> Level.WARN
     ShieldEvent.Severity.INFO -> Level.INFO
+}
+
+
+/** Bandeau licence (essai / mode gratuit) et question de la région à la première ouverture. */
+@Composable
+private fun LicenceHomeCards(onOpenLicence: () -> Unit) {
+    val ctx = LocalContext.current
+    val st = remember { sn.cfc.sunuguard.licence.Licence.state(ctx) }
+    var askRegion by remember { mutableStateOf(!sn.cfc.sunuguard.licence.Licence.regionAsked(ctx)) }
+    if (!st.licenceActive) {
+        val full = sn.cfc.sunuguard.licence.Licence.full(ctx)
+        Spacer(Modifier.height(12.dp))
+        ShieldCard(borderColor = (if (full) MaterialTheme.colorScheme.primary else levelColor(Level.WARN)).copy(alpha = 0.5f)) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (full) "Essai gratuit : ${st.trialDaysLeft} jour(s) restant(s)" else "Mode gratuit",
+                        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text(if (full) "Toute la protection est active. Gardez-la avec une licence CFC."
+                        else "La Communauté reste active. Activez une licence pour la protection complète.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(8.dp))
+                androidx.compose.material3.TextButton(onClick = onOpenLicence) { Text("Licence") }
+            }
+        }
+    }
+    if (askRegion) {
+        Spacer(Modifier.height(12.dp))
+        RegionPicker(onPicked = { askRegion = false }, onSkip = { askRegion = false })
+    }
 }

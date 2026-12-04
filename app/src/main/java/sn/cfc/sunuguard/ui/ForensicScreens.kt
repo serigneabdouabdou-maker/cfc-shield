@@ -68,7 +68,7 @@ fun shareFile(ctx: Context, file: File, mime: String, subject: String) {
 
 /** Onglet Journal : Événements · Boîte noire · Rapport PDF. */
 @Composable
-fun JournalHub(sub: Int, onSub: (Int) -> Unit, tick: Int) {
+fun JournalHub(sub: Int, onSub: (Int) -> Unit, tick: Int, onOpenLicence: () -> Unit = {}) {
     val tabs = listOf("Événements", "Boîte noire", "Rapport PDF")
     Column(Modifier.fillMaxSize()) {
         androidx.compose.material3.ScrollableTabRow(selectedTabIndex = sub.coerceIn(0, 2), edgePadding = 12.dp,
@@ -76,8 +76,8 @@ fun JournalHub(sub: Int, onSub: (Int) -> Unit, tick: Int) {
             tabs.forEachIndexed { i, t -> androidx.compose.material3.Tab(selected = sub == i, onClick = { onSub(i) }, text = { Text(t) }) }
         }
         when (sub) {
-            1 -> BlackBoxScreen(tick)
-            2 -> ReportScreen()
+            1 -> LicenceGate("Boîte noire", onOpenLicence) { BlackBoxScreen(tick) }
+            2 -> LicenceGate("Rapport PDF", onOpenLicence) { ReportScreen() }
             else -> JournalScreen(tick)
         }
     }

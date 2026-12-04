@@ -86,6 +86,12 @@ object CfcCloud {
         return a to u
     }
 
+    /** Appel d'une fonction du serveur avec le compte anonyme du téléphone. */
+    fun authedRpc(ctx: Context, name: String, body: String): String {
+        val (access, _) = token(ctx)
+        return call("POST", "/rest/v1/rpc/$name", body, access)
+    }
+
     fun hasAccount(ctx: Context) = prefs(ctx).getString("uid", null) != null
     fun pseudo(ctx: Context) = prefs(ctx).getString("pseudo", "") ?: ""
 

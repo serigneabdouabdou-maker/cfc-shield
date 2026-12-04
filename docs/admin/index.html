@@ -85,6 +85,15 @@ main{max-width:1000px;margin:0 auto;padding:18px max(4vw,16px) 60px}
   .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
   label.f{display:block;font-weight:600;margin:10px 0 6px}
   .hint{color:var(--mut);font-size:14px;margin:4px 0 0}
+  .map{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:12px 0}
+  .tile{border-radius:10px;padding:8px 6px;min-height:64px;display:flex;flex-direction:column;justify-content:space-between;border:1px solid var(--line);cursor:pointer;text-align:left;background:var(--card);font-weight:400}
+  .tile b{font-size:20px;line-height:1}.tile span{font-size:12px;line-height:1.2;overflow-wrap:anywhere}
+  .tile.sel{outline:3px solid var(--red);outline-offset:1px}
+  .bars .r{display:grid;grid-template-columns:minmax(0,9em) 1fr 3.5em;gap:8px;align-items:center;margin:6px 0;font-size:14px}
+  .bars .t{height:12px;border-radius:6px;background:var(--blue2)}.bars .t i{display:block;height:100%;border-radius:6px;background:var(--blue)}
+  .bars .n{text-align:right;font-variant-numeric:tabular-nums}
+  .code{font:700 20px/1.2 ui-monospace,monospace;letter-spacing:.04em}
+  @media(max-width:600px){.map{gap:4px}.tile{min-height:54px;padding:6px 4px}.tile b{font-size:17px}.tile span{font-size:11px}}
   </style>
   <section id="view"></section>
 </main>
@@ -122,7 +131,7 @@ async function act(fn, okText) {
   catch (e) { flash(e.message); }
 }
 
-const TABS = [['dash','Tableau de bord'],['mod','À modérer','reports_pending'],['threats','Menaces'],['disputes','Contestations','disputes_new'],['alerts','Alertes CFC'],['remote','Télécommande']];
+const TABS = [['dash','Tableau de bord'],['users','Utilisateurs'],['lic','Licences'],['mod','À modérer','reports_pending'],['threats','Menaces'],['disputes','Contestations','disputes_new'],['alerts','Alertes CFC'],['remote','Télécommande']];
 function drawTabs() {
   $('tabs').innerHTML = TABS.map(([k, l, c]) =>
     `<button role="tab" data-t="${k}" aria-selected="${tab === k}">${esc(l)}${c && counts[c] ? `<span class="n">${counts[c]}</span>` : ''}</button>`).join('');
@@ -134,7 +143,7 @@ async function refreshCounts() { try { counts = await rpc('admin_dashboard'); } 
 // ------------------------------------------------------------------ vues
 async function render() {
   view.innerHTML = '<p class="empty">Chargement…</p>';
-  try { await ({dash, mod, threats, disputes, alerts, remote})[tab](); }
+  try { await ({dash, users, lic, mod, threats, disputes, alerts, remote})[tab](); }
   catch (e) { view.innerHTML = `<p class="msg e">${esc(e.message)}</p>`; }
 }
 
@@ -145,7 +154,7 @@ async function dash() {
   <div class="kpis">${k(c.reports_pending, 'Signalements à modérer', true)}${k(c.disputes_new, 'Contestations à traiter', true)}
   ${k(c.threats_confirmed, 'Arnaques confirmées (bloquées)')}${k(c.threats_suspect, 'Suspects (avertissement)')}
   ${k(c.threats_waiting, 'En attente (moins de 3 signalements)')}${k(c.reports_today, 'Signalements sur 24 h')}
-  ${k(c.members, 'Téléphones inscrits')}${k(c.members_7d, 'Nouveaux sur 7 jours')}${k(c.alerts_published, 'Alertes publiées')}</div>
+  ${k(c.alerts_published, 'Alertes publiées')}</div>
   <div class="card"><h3>Comment ça marche</h3>
   <p class="meta">Un signalement n'apparaît dans le fil public qu'après « Publier ». Un numéro devient suspect automatiquement à 3 personnes différentes : les téléphones avertissent à l'appel. « Confirmer l'arnaque » le bloque sur tous les téléphones. « Retirer » l'enlève partout.</p></div>`;
 }
@@ -285,6 +294,103 @@ async function remote() {
     for (const k of ['announcement', 'update_notes', 'min_build', 'suspect_threshold']) {
       const nv = $('k_' + k).value.trim(); if (nv !== (v[k] || '')) await rpc('admin_set_config', { p_key: k, p_value: nv });
     } }, 'Réglages enregistrés.'); };
+}
+
+
+// ------------------------------------------------------------------ utilisateurs
+// Carte schématique : chaque case est une région, placée à peu près à sa position géographique.
+const MAP = [
+  [null, null, 'Saint-Louis', null, null],
+  [null, 'Louga', null, 'Matam', null],
+  ['Dakar', 'Thiès', 'Diourbel', null, 'Tambacounda'],
+  [null, 'Fatick', 'Kaolack', 'Kaffrine', null],
+  ['Ziguinchor', 'Sédhiou', 'Kolda', null, 'Kédougou']];
+const COUNTRY = {SN:'Sénégal',FR:'France',IT:'Italie',ES:'Espagne',US:'États-Unis',GM:'Gambie',ML:'Mali',MR:'Mauritanie',GN:'Guinée',GW:'Guinée-Bissau',CI:"Côte d'Ivoire",MA:'Maroc',BE:'Belgique',DE:'Allemagne',CA:'Canada',GB:'Royaume-Uni','??':'Inconnu'};
+function barsHtml(obj, label) {
+  const rows = Object.entries(obj || {}).sort((a, b) => b[1] - a[1]);
+  if (!rows.length) return '<p class="meta">Aucune donnée pour l’instant.</p>';
+  const max = Math.max(...rows.map(r => r[1]));
+  return '<div class="bars">' + rows.map(([k, n]) => `<div class="r"><span>${esc(label ? label(k) : k)}</span><span class="t"><i style="width:${Math.max(4, n / max * 100)}%"></i></span><span class="n">${Number(n)}</span></div>`).join('') + '</div>';
+}
+async function users() {
+  const s = await rpc('admin_device_stats');
+  const reg = s.by_region || {};
+  const max = Math.max(1, ...Object.values(reg).map(Number));
+  const tile = r => {
+    if (!r) return '<div></div>';
+    const n = Number(reg[r] || 0), a = n ? 0.15 + 0.85 * n / max : 0;
+    const dark = a > 0.55;
+    return `<button class="tile" data-r="${esc(r)}" style="background:${n ? `rgba(8,112,176,${a.toFixed(2)})` : 'var(--card)'};color:${dark ? '#fff' : 'var(--ink)'}"><b>${n}</b><span>${esc(r)}</span></button>`;
+  };
+  const k = (v, l) => `<div class="kpi"><b>${Number(v || 0)}</b><span>${esc(l)}</span></div>`;
+  view.innerHTML = `<h2 class="sec">${Number(s.total)} téléphone(s) protégé(s)</h2>
+  <div class="kpis">${k(s.active_1d, 'Actifs aujourd’hui')}${k(s.active_7d, 'Actifs sur 7 jours')}${k(s.active_30d, 'Actifs sur 30 jours')}
+  ${k(s.new_7d, 'Nouveaux sur 7 jours')}${k(s.licensed, 'Avec licence')}${k(s.in_trial, 'En essai gratuit')}${k(s.free, 'Mode gratuit (à convertir)')}</div>
+  <div class="card"><h3>Sénégal par région</h3><p class="meta">Carte schématique. Région choisie par l’utilisateur, sans GPS. Touchez une région.</p>
+  <div class="map">${MAP.flat().map(tile).join('')}</div><p id="regInfo" class="meta">Non indiquée : ${Number(reg['Non indiquée'] || 0)} · Hors du Sénégal (déclaré) : ${Number(reg['Hors du Sénégal'] || 0)}</p></div>
+  <div class="grid2"><div class="card"><h3>Par pays (carte SIM)</h3>${barsHtml(s.by_country, c => COUNTRY[c] || c)}</div>
+  <div class="card"><h3>Par marque</h3>${barsHtml(s.by_brand)}</div>
+  <div class="card"><h3>Versions installées (actifs 30 jours)</h3>${barsHtml(s.by_build, b => 'n° ' + b)}</div></div>`;
+  view.querySelectorAll('.tile[data-r]').forEach(t => t.onclick = () => {
+    view.querySelectorAll('.tile').forEach(x => x.classList.remove('sel')); t.classList.add('sel');
+    $('regInfo').textContent = `${t.dataset.r} : ${Number(reg[t.dataset.r] || 0)} téléphone(s) sur ${Number(s.total)}.`;
+  });
+}
+
+// ------------------------------------------------------------------ licences
+const PLAN = {particulier:'Particulier', commercant:'Commerçant', entreprise:'Entreprise', partenaire:'Partenaire'};
+const fcfa = n => Number(n || 0).toLocaleString('fr-FR') + ' F';
+async function lic() {
+  const [list, s] = await Promise.all([rpc('admin_licences'), rpc('admin_device_stats')]);
+  const now = Date.now();
+  view.innerHTML = `<h2 class="sec">Licences et revenus</h2>
+  <div class="kpis"><div class="kpi"><b>${esc(fcfa(s.revenue_fcfa))}</b><span>Chiffre d’affaires total</span></div>
+  <div class="kpi"><b>${esc(fcfa(s.revenue_30d_fcfa))}</b><span>Sur 30 jours</span></div>
+  <div class="kpi"><b>${Number(s.licences_active)}</b><span>Licences actives</span></div>
+  <div class="kpi${s.licences_expiring > 0 ? ' hot' : ''}"><b>${Number(s.licences_expiring)}</b><span>Expirent dans 15 jours</span></div></div>
+  <form class="card" id="lf"><h3>Vendre une licence</h3><div class="grid2">
+  <div><label class="f" for="lc">Nom du client</label><input id="lc" required maxlength="80"></div>
+  <div><label class="f" for="lk">Contact (facultatif)</label><input id="lk" maxlength="80" placeholder="77 …"></div>
+  <div><label class="f" for="lp">Offre</label><select id="lp">${Object.entries(PLAN).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
+  <div><label class="f" for="ld">Téléphones autorisés</label><input id="ld" type="number" min="1" max="1000" value="1"></div>
+  <div><label class="f" for="lm">Durée (mois)</label><input id="lm" type="number" min="1" max="60" value="12"></div>
+  <div><label class="f" for="lx">Prix payé (FCFA)</label><input id="lx" type="number" min="0" step="500" value="10000"></div></div>
+  <label class="f" for="ln">Note</label><input id="ln" maxlength="200">
+  <div class="acts"><button class="pri" type="submit">Créer le code</button></div><div id="newCode"></div></form>
+  ${list.length ? list.map(l => { const exp = new Date(l.expires_at).getTime(); const ok = l.active && exp > now;
+    return `<article class="card" data-id="${Number(l.id)}"><div class="row"><span class="grow code">${esc(l.code)}</span>
+    ${chip(!l.active ? ['Désactivée', 'c-red'] : exp <= now ? ['Expirée', 'c-red'] : exp - now < 15 * 864e5 ? ['Expire bientôt', 'c-warn'] : ['Active', 'c-ok'])}</div>
+    <div><b>${esc(l.client_name)}</b>${l.client_contact ? ' · ' + esc(l.client_contact) : ''}</div>
+    <div class="meta">${esc(PLAN[l.plan] || l.plan)} · ${Number(l.devices)}/${Number(l.max_devices)} téléphone(s) · ${esc(fcfa(l.price_fcfa))} · jusqu’au ${esc(new Date(l.expires_at).toLocaleDateString('fr-FR'))}${l.last_seen ? ' · vu le ' + esc(when(l.last_seen)) : ''}</div>
+    ${l.note ? `<div class="quote">${esc(l.note)}</div>` : ''}
+    <div class="acts"><button data-l="copy" data-c="${esc(l.code)}">Copier le code</button>
+    <button class="ok" data-l="renew">Renouveler 12 mois</button>
+    ${ok ? '<button class="bad" data-l="off">Désactiver</button>' : (!l.active ? '<button data-l="on">Réactiver</button>' : '')}
+    ${Number(l.devices) ? '<button data-l="free">Libérer les téléphones</button>' : ''}</div></article>`; }).join('') : '<p class="empty">Aucune licence vendue pour l’instant.</p>'}`;
+  $('lf').onsubmit = async e => { e.preventDefault();
+    try {
+      const code = await rpc('admin_create_licence', { p_client: $('lc').value, p_contact: $('lk').value, p_plan: $('lp').value,
+        p_max_devices: Number($('ld').value), p_months: Number($('lm').value), p_price: Number($('lx').value), p_note: $('ln').value || null });
+      await refreshCounts(); await render();
+      flash('Licence créée : ' + code + '. Donnez ce code au client.', true);
+    } catch (err) { flash(err.message); } };
+}
+view.addEventListener('click', e => {
+  const b = e.target.closest('button[data-l]'); if (!b) return;
+  const id = Number(b.closest('[data-id]')?.dataset.id); const a = b.dataset.l;
+  if (a === 'copy') { navigator.clipboard?.writeText(b.dataset.c).then(() => flash('Code copié : ' + b.dataset.c, true), () => flash('Copie impossible : notez le code ' + b.dataset.c)); }
+  if (a === 'renew') renewBox(b, id);
+  if (a === 'off') confirmBox(b, 'Désactiver cette licence ? Les téléphones repassent en mode gratuit.', () => act(() => rpc('admin_update_licence', { p_id: id, p_active: false, p_add_months: 0, p_add_price: 0 }), 'Licence désactivée.'));
+  if (a === 'on') act(() => rpc('admin_update_licence', { p_id: id, p_active: true, p_add_months: 0, p_add_price: 0 }), 'Licence réactivée.');
+  if (a === 'free') confirmBox(b, 'Détacher tous les téléphones de cette licence (changement de téléphone du client) ?', () => act(() => rpc('admin_release_device', { p_licence_id: id }), 'Téléphones libérés : le client peut réactiver son code.'));
+});
+function renewBox(btn, id) {
+  const box = document.createElement('div'); box.className = 'acts';
+  box.innerHTML = '<span class="meta grow">Montant payé pour le renouvellement (FCFA)</span><input type="number" min="0" step="500" value="5000" style="max-width:140px"><button class="ok">Renouveler</button><button>Annuler</button>';
+  btn.closest('.acts').after(box);
+  const [inp, ok, no] = [box.querySelector('input'), ...box.querySelectorAll('button')];
+  ok.onclick = () => { box.remove(); act(() => rpc('admin_update_licence', { p_id: id, p_active: true, p_add_months: 12, p_add_price: Number(inp.value) || 0 }), 'Licence renouvelée pour 12 mois.'); };
+  no.onclick = () => box.remove();
 }
 
 // ------------------------------------------------------------------ session

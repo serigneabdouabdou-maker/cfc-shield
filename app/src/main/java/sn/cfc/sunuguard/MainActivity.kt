@@ -82,6 +82,7 @@ class MainActivity : FragmentActivity() {
     private var resumeTick by mutableIntStateOf(0)
     /** Numéro reçu par « Composer » (tel:) à préremplir dans le clavier. */
     private var dialRequest by mutableStateOf<String?>(null)
+    private var licenceRequest by mutableIntStateOf(0)
     /** Verrouillage de CFC-Shield (empreinte / code du téléphone). */
     private var locked by mutableStateOf(false)
     private var stoppedAt = 0L
@@ -103,7 +104,7 @@ class MainActivity : FragmentActivity() {
                 if (locked) LockScreen { unlock() }
                 else if (upd != null && upd.mandatory) sn.cfc.sunuguard.ui.MandatoryUpdateScreen(upd)
                 else CompositionLocalProvider(LocalSensitiveGuard provides guard) {
-                    ShieldRoot(resumeTick, dialRequest) { dialRequest = null }
+                    ShieldRoot(resumeTick, dialRequest, licenceRequest) { dialRequest = null }
                 }
             }
         }
@@ -116,6 +117,7 @@ class MainActivity : FragmentActivity() {
 
     private fun handleIntent(i: Intent?) {
         i?.getStringExtra(EXTRA_DIAL)?.let { dialRequest = it }
+        if (i?.getBooleanExtra(EXTRA_LICENCE, false) == true) licenceRequest++
     }
 
     override fun onResume() {
@@ -126,6 +128,7 @@ class MainActivity : FragmentActivity() {
         resumeTick++
         Protection.startRealtime(this)
         sn.cfc.sunuguard.data.CommunityThreats.syncAsync(this)
+        sn.cfc.sunuguard.licence.Licence.pingAsync(this)
         if (locked) unlock()
         Thread({
             val s = runCatching { sn.cfc.sunuguard.update.UpdateManager.check(applicationContext) }.getOrNull()
@@ -148,6 +151,7 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val EXTRA_DIAL = "sn.cfc.sunuguard.DIAL"
+        const val EXTRA_LICENCE = "sn.cfc.sunuguard.LICENCE"
         private const val LOCK_AFTER_MS = 60_000L
     }
 }
@@ -175,7 +179,7 @@ private data class Tab(val label: String, val icon: ImageVector)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShieldRoot(resumeTick: Int, dialRequest: String?, onDialUsed: () -> Unit) {
+private fun ShieldRoot(resumeTick: Int, dialRequest: String?, licenceRequest: Int, onDialUsed: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var tab by remember { mutableIntStateOf(0) }
@@ -192,6 +196,7 @@ private fun ShieldRoot(resumeTick: Int, dialRequest: String?, onDialUsed: () -> 
     val status = remember(tick) { Protection.status(ctx) }
     val events = remember(tick, report) { EventLog.all(ctx) }
 
+    LaunchedEffect(licenceRequest) { if (licenceRequest > 0) { tab = 6; showActivation = false } }
     LaunchedEffect(dialRequest) { if (dialRequest != null) { tab = 1; phoneSub = 0; showActivation = false } }
 
     val refresh: () -> Unit = {
@@ -305,11 +310,14 @@ private fun ShieldRoot(resumeTick: Int, dialRequest: String?, onDialUsed: () -> 
                     onOpenTab = { t, s -> tab = t; if (t == 1) phoneSub = s; if (t == 2) protectionSub = s; if (t == 3) communitySub = s; if (t == 4) journalSub = s }
                 )
                 1 -> PhoneScreen(status, tick, dialRequest, onDialUsed, refresh, phoneSub) { phoneSub = it }
-                2 -> ProtectionScreen(protectionSub, { protectionSub = it }, status, tick, report, scanning, scan,
-                    { showActivation = true }, refresh)
+                2 -> sn.cfc.sunuguard.ui.LicenceGate("Protection", { tab = 6 }) {
+                    ProtectionScreen(protectionSub, { protectionSub = it }, status, tick, report, scanning, scan,
+                        { showActivation = true }, refresh)
+                }
                 3 -> sn.cfc.sunuguard.ui.CommunityScreen(communitySub, { communitySub = it })
-                4 -> JournalHub(journalSub, { journalSub = it }, tick)
-                else -> AboutScreen { showActivation = true }
+                4 -> JournalHub(journalSub, { journalSub = it }, tick) { tab = 6 }
+                6 -> sn.cfc.sunuguard.ui.LicenceScreen { refresh() }
+                else -> AboutScreen(onOpenLicence = { tab = 6 }) { showActivation = true }
             }
         }
     }
