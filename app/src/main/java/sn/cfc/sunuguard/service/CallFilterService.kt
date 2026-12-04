@@ -40,6 +40,14 @@ class CallFilterService : CallScreeningService() {
                 block(callDetails)
                 record("Appel d'arnaque bloqué", "$shown figure dans la liste des arnaques.", ShieldEvent.Severity.DANGER)
             }
+            !hidden && sn.cfc.sunuguard.data.CommunityThreats.phoneLoaded(number)?.status == "suspect" -> {
+                allow(callDetails)
+                val e = sn.cfc.sunuguard.data.CommunityThreats.phoneLoaded(number)
+                EventLog.add(ctx, ShieldEvent.Kind.CALL, ShieldEvent.Severity.WARN, "Appel d'un numéro signalé",
+                    "$shown a été signalé par ${e?.reporters ?: 0} membre(s) de la communauté CFC.")
+                Notifier.info(ctx, shown.hashCode(), "Attention : numéro signalé",
+                    "$shown a été signalé par ${e?.reporters ?: 0} personne(s) pour arnaque. Ne donnez aucun code, ne faites aucun transfert.")
+            }
             hidden && Prefs.blockHidden(ctx) -> {
                 block(callDetails)
                 record("Numéro masqué bloqué", "Un appel sans numéro a été rejeté.", ShieldEvent.Severity.WARN)

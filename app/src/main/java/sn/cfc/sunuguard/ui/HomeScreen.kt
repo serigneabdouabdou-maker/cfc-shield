@@ -150,6 +150,22 @@ fun HomeScreen(
             }
         }
 
+        Spacer(Modifier.height(12.dp))
+        ShieldCard {
+            Column(Modifier.padding(16.dp)) {
+                Text("Communauté anti-arnaque", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Text("Vérifiez un numéro ou un lien avant de répondre, et signalez les escrocs pour protéger tout le monde.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { onOpenTab(3, 1) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(12.dp)) { Text("Vérifier") }
+                    androidx.compose.material3.OutlinedButton(onClick = { onOpenTab(3, 2) },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) { Text("Signaler") }
+                }
+            }
+        }
+
         SectionTitle("Modules de protection")
         ShieldCard {
             Column {
@@ -223,13 +239,13 @@ fun HomeScreen(
                     "Qui était à l'écran, à quelle heure : la séquence exacte d'un vol",
                     if (sn.cfc.sunuguard.forensic.BlackBox.hasAccess(ctx)) "Actif" else "Inactif",
                     if (sn.cfc.sunuguard.forensic.BlackBox.hasAccess(ctx)) Level.SAFE else Level.WARN
-                ) { onOpenTab(3, 1) }
+                ) { onOpenTab(4, 1) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 ModuleRow(
                     Icons.Filled.Share, "Rapport forensique PDF",
                     "Rapport signé SHA-256 aux couleurs de CFC, pour le client ou la plainte",
                     "Ouvrir", Level.INFO
-                ) { onOpenTab(3, 2) }
+                ) { onOpenTab(4, 2) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 ModuleRow(
                     Icons.Filled.Search, "Labo APK",

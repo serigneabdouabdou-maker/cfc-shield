@@ -108,7 +108,10 @@ object CallerIntelEngine {
         val reasons = mutableListOf<String>()
         var score = 0
 
-        if (ScamDatabase.isScamNumber(number)) { score += 10; reasons += "Numéro signalé comme arnaque" }
+        val community = sn.cfc.sunuguard.data.CommunityThreats.phone(ctx, number)
+        if (community?.confirmed == true) { score += 10; reasons += "Arnaque confirmée par CFC (${community.reporters} signalement(s))" }
+        else if (ScamDatabase.isScamNumber(number)) { score += 10; reasons += "Numéro signalé comme arnaque" }
+        if (community != null && !community.confirmed) { score += 6; reasons += "Signalé par ${community.reporters} membre(s) de la communauté CFC" }
         if (!valid && number.filter { it.isDigit() }.length >= 6) { score += 3; reasons += "Numéro invalide : possible usurpation" }
         if (premium) { score += 6; reasons += "Numéro surtaxé : rappeler coûte cher" }
         if (voip) { score += 2; reasons += "Ligne Internet, facile à falsifier" }

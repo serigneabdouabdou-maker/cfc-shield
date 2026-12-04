@@ -1,0 +1,30 @@
+# Serveur CFC Sécurité (Supabase)
+
+Compte Supabase séparé « CFC Sécurité ». Aucune donnée de Jokko.
+
+## Tables
+
+| Table | Rôle |
+|---|---|
+| `app_config` | Télécommande : versions, annonce, seuil « suspect ». |
+| `threats` | Liste des menaces envoyée à tous les téléphones. Numéros uniquement en empreinte SHA-256, affichés masqués. |
+| `reports` | Signalements des utilisateurs (texte, vocal, pseudo ou anonyme). |
+| `alerts` | Alertes officielles CFC (publiées quand `published = true`). |
+| `disputes` | Contestations : droit de réponse d'une personne signalée à tort. |
+| `members` | Comptes anonymes de l'appli (aucun numéro, aucun e-mail). `banned = true` bloque un abuseur. |
+| `moderation_queue` | Vue : signalements en attente de validation. |
+
+## Règles automatiques
+
+- Un numéro, lien, appli ou expéditeur signalé par **3 personnes différentes** (réglable : `suspect_threshold`) devient **suspect** :
+  les téléphones affichent un avertissement à l'appel et bloquent les liens.
+- Un même membre ne peut signaler la même chose qu'une fois par semaine, et 20 fois par jour au maximum.
+- Rien n'apparaît dans le fil public avant validation par CFC.
+
+## Modérer (tableau de bord Supabase → Table Editor)
+
+1. `moderation_queue` : lire les signalements en attente (le vocal est dans Storage → `voices`).
+2. Dans `reports`, passer `status` à `publie` (visible dans le fil) ou `rejete` (faux signalement).
+3. Dans `threats`, passer `status` à `confirme` (bloqué sur tous les téléphones) ou `rejete` / `conteste` (retiré partout).
+4. `disputes` : traiter les contestations, puis mettre `status` à `accepte` ou `refuse`.
+5. `alerts` : écrire une alerte, mettre `published` à `true`.

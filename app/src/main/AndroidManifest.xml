@@ -33,6 +33,8 @@
 
     <!-- Mises à jour CFC sans Play Store : l'utilisateur confirme chaque installation -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Messages vocaux des signalements (uniquement quand l'utilisateur appuie sur « Ajouter un vocal ») -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <application
         android:name=".ShieldApp"

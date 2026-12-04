@@ -17,11 +17,11 @@ android {
         minSdk = 24
         targetSdk = 34
         versionCode = cfcBuild
-        versionName = "0.7.$cfcBuild"
+        versionName = "0.8.$cfcBuild"
 
-        // Télécommande CFC (Supabase) et dépôt des versions (GitHub). Clés publiques par conception.
-        buildConfigField("String", "SUPABASE_URL", "\"https://dbtrleunnbbiudycwshd.supabase.co\"")
-        buildConfigField("String", "SUPABASE_KEY", "\"sb_publishable_ZVzn360JKshYx0lHrk-hQw_nZqGG0Zv\"")
+        // Serveur CFC Sécurité (Supabase : télécommande, communauté) et dépôt des versions (GitHub). Clés publiques par conception.
+        buildConfigField("String", "SUPABASE_URL", "\"https://wdegjktpyhygoaadomdu.supabase.co\"")
+        buildConfigField("String", "SUPABASE_KEY", "\"sb_publishable_AB1wxc-dKga_AvS939fMpA_kgvckTbi\"")
         buildConfigField("String", "UPDATE_REPO", "\"serigneabdouabdou-maker/cfc-shield\"")
     }
 

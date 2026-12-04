@@ -73,7 +73,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.CFC_BUILD }}
-          name: CFC-Shield 0.7.${{ env.CFC_BUILD }}${{ env.SIGNED == 'non' && ' (NON SIGNÉ — ne pas distribuer)' || '' }}
+          name: CFC-Shield 0.8.${{ env.CFC_BUILD }}${{ env.SIGNED == 'non' && ' (NON SIGNÉ — ne pas distribuer)' || '' }}
           prerelease: true
           body_path: notes.md
           files: |

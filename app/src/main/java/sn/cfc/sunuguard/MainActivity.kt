@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -124,6 +125,7 @@ class MainActivity : FragmentActivity() {
         stoppedAt = 0L
         resumeTick++
         Protection.startRealtime(this)
+        sn.cfc.sunuguard.data.CommunityThreats.syncAsync(this)
         if (locked) unlock()
         Thread({
             val s = runCatching { sn.cfc.sunuguard.update.UpdateManager.check(applicationContext) }.getOrNull()
@@ -180,6 +182,7 @@ private fun ShieldRoot(resumeTick: Int, dialRequest: String?, onDialUsed: () -> 
     var phoneSub by remember { mutableIntStateOf(0) }
     var protectionSub by remember { mutableIntStateOf(0) }
     var journalSub by remember { mutableIntStateOf(0) }
+    var communitySub by remember { mutableIntStateOf(0) }
     var showActivation by remember { mutableStateOf(false) }
     var localTick by remember { mutableIntStateOf(0) }
     var report by remember { mutableStateOf<AuditReport?>(null) }
@@ -215,8 +218,8 @@ private fun ShieldRoot(resumeTick: Int, dialRequest: String?, onDialUsed: () -> 
         Tab("Accueil", Icons.Filled.Home),
         Tab("Téléphone", Icons.Filled.Call),
         Tab("Protection", ShieldIcons.ShieldCheck),
-        Tab("Journal", Icons.Filled.List),
-        Tab("À propos", Icons.Filled.Info)
+        Tab("Communauté", Icons.Filled.Person),
+        Tab("Journal", Icons.Filled.List)
     )
 
     Scaffold(
@@ -256,6 +259,10 @@ private fun ShieldRoot(resumeTick: Int, dialRequest: String?, onDialUsed: () -> 
                 },
                 actions = {
                     if (!showActivation) {
+                        IconButton(onClick = { tab = 5 }) {
+                            Icon(Icons.Filled.Info, contentDescription = "À propos de CFC-Shield",
+                                tint = if (tab == 5) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         StatusChip(
                             if (status.complete) "Protégé" else "${status.missing} à activer",
                             if (status.complete) Level.SAFE else Level.WARN,
@@ -295,12 +302,13 @@ private fun ShieldRoot(resumeTick: Int, dialRequest: String?, onDialUsed: () -> 
                     status, report, Prefs.lastScanScore(ctx), scanning, events,
                     onScan = scan,
                     onOpenActivation = { showActivation = true },
-                    onOpenTab = { t, s -> tab = t; if (t == 1) phoneSub = s; if (t == 2) protectionSub = s; if (t == 3) journalSub = s }
+                    onOpenTab = { t, s -> tab = t; if (t == 1) phoneSub = s; if (t == 2) protectionSub = s; if (t == 3) communitySub = s; if (t == 4) journalSub = s }
                 )
                 1 -> PhoneScreen(status, tick, dialRequest, onDialUsed, refresh, phoneSub) { phoneSub = it }
                 2 -> ProtectionScreen(protectionSub, { protectionSub = it }, status, tick, report, scanning, scan,
                     { showActivation = true }, refresh)
-                3 -> JournalHub(journalSub, { journalSub = it }, tick)
+                3 -> sn.cfc.sunuguard.ui.CommunityScreen(communitySub, { communitySub = it })
+                4 -> JournalHub(journalSub, { journalSub = it }, tick)
                 else -> AboutScreen { showActivation = true }
             }
         }

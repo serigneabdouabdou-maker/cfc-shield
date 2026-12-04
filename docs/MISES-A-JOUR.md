@@ -7,7 +7,7 @@
    onglet *Releases* du dépôt, version `v<numéro>` marquée « Pre-release ».
 3. Les téléphones en **mode testeur** (À propos → Mises à jour) la reçoivent tout de suite.
 4. Quand la version de test est validée sur le téléphone de labo, vous la distribuez à tous les clients :
-   Supabase → projet **cfc-shield** → Table Editor → **app_config** → ligne `stable_build` → mettre le numéro.
+   Supabase (compte CFC Sécurité) → Table Editor → **app_config** → ligne `stable_build` → mettre le numéro.
 5. Chaque CFC-Shield vérifie toutes les 6 heures (et à l'ouverture) : notification, puis « Mettre à jour ».
 
 ## La télécommande (table app_config dans Supabase)

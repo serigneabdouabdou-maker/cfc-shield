@@ -1,0 +1,168 @@
+package sn.cfc.sunuguard.data
+
+import android.content.Context
+import com.google.i18n.phonenumbers.PhoneNumberUtil
+import sn.cfc.sunuguard.net.CfcCloud
+import java.io.File
+import java.security.MessageDigest
+
+/**
+ * Liste de menaces de la communauté CFC, synchronisée depuis le serveur et gardée sur le téléphone.
+ * Les numéros ne circulent que sous forme d'empreinte SHA-256 : le téléphone compare l'empreinte
+ * de l'appelant, sans jamais recevoir la liste des numéros en clair.
+ */
+object CommunityThreats {
+
+    data class Entry(val status: String, val category: String, val reporters: Int) {
+        val confirmed get() = status == "confirme"
+    }
+
+    private val phones = HashMap<String, Entry>()
+    private val domains = HashMap<String, Entry>()
+    private val apps = HashMap<String, Entry>()
+    private val senders = HashMap<String, Entry>()
+    private var loaded = false
+    @Volatile private var syncing = false
+
+    private const val PREFS = "community"
+    private fun file(ctx: Context) = File(ctx.filesDir, "community_threats.tsv")
+
+    @Synchronized
+    fun counts(): IntArray = intArrayOf(phones.size, domains.size, apps.size, senders.size)
+
+    fun lastSync(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong("synced_at", 0L)
+
+    // ------------------------------------------------------------------------------------------ consultation
+
+    fun phone(ctx: Context, raw: String?): Entry? { ensureLoaded(ctx); return phoneLoaded(raw) }
+    fun domain(ctx: Context, host: String?): Entry? { ensureLoaded(ctx); return domainLoaded(host) }
+
+    /** Versions sans contexte (liste déjà chargée par ScamDatabase.ensureLoaded). */
+    fun phoneLoaded(raw: String?): Entry? {
+        val n = normalizePhone(raw) ?: return null
+        val h = sha256(n)
+        synchronized(this) { return phones[h] }
+    }
+
+    fun domainLoaded(host: String?): Entry? {
+        var cur = host?.lowercase()?.trim()?.trimEnd('.')?.removePrefix("www.") ?: return null
+        synchronized(this) {
+            if (domains.isEmpty()) return null
+            while (cur.isNotEmpty()) {
+                domains[cur]?.let { return it }
+                val dot = cur.indexOf('.')
+                if (dot < 0) return null
+                cur = cur.substring(dot + 1)
+            }
+        }
+        return null
+    }
+
+    fun app(ctx: Context, pkg: String?): Entry? { ensureLoaded(ctx); return appLoaded(pkg) }
+
+    fun appLoaded(pkg: String?): Entry? {
+        pkg ?: return null
+        synchronized(this) { return apps[pkg.lowercase()] }
+    }
+
+    fun sender(ctx: Context, name: String?): Entry? {
+        val n = name?.lowercase()?.filterNot { it.isWhitespace() } ?: return null
+        ensureLoaded(ctx)
+        synchronized(this) { return senders[n] }
+    }
+
+    /** Même normalisation que le serveur : format international +221XXXXXXXXX. */
+    fun normalizePhone(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching {
+            val u = PhoneNumberUtil.getInstance()
+            u.format(u.parse(raw, "SN"), PhoneNumberUtil.PhoneNumberFormat.E164)
+        }.getOrNull() ?: run {
+            var v = raw.filter { it.isDigit() || it == '+' }
+            if (v.startsWith("00")) v = "+" + v.substring(2)
+            if (!v.startsWith("+")) v = when {
+                v.length == 9 && (v[0] == '7' || v[0] == '3') -> "+221$v"
+                else -> "+$v"
+            }
+            v.takeIf { Regex("""^\+\d{6,15}$""").matches(it) }
+        }
+    }
+
+    fun sha256(s: String): String =
+        MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+
+    // ------------------------------------------------------------------------------------------ synchronisation
+
+    /** Télécharge les menaces modifiées depuis la dernière fois. À appeler hors du fil principal. */
+    fun sync(ctx: Context): Int {
+        if (syncing) return 0
+        syncing = true
+        try {
+            ensureLoaded(ctx)
+            val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            var since = p.getString("since", null)
+            var changed = 0
+            for (page in 0 until 20) {
+                val arr = CfcCloud.threatsSince(since)
+                synchronized(this) {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        since = o.getString("updated_at")
+                        val kind = o.getString("kind")
+                        val status = o.getString("status")
+                        val key = if (kind == "phone") o.getString("value_hash")
+                            else o.optString("value").takeIf { it.isNotBlank() && it != "null" }?.lowercase()
+                        val map = mapFor(kind)
+                        if (key == null || map == null) continue
+                        if (status == "suspect" || status == "confirme")
+                            map[key] = Entry(status, o.optString("category", "autre"), o.optInt("reporters"))
+                        else map.remove(key)
+                        changed++
+                    }
+                }
+                if (arr.length() < 1000) break
+            }
+            p.edit().putString("since", since).putLong("synced_at", System.currentTimeMillis()).apply()
+            save(ctx)
+            return changed
+        } finally {
+            syncing = false
+        }
+    }
+
+    fun syncAsync(ctx: Context, minIntervalMs: Long = 20 * 60_000L) {
+        val app = ctx.applicationContext
+        if (System.currentTimeMillis() - lastSync(app) < minIntervalMs) return
+        Thread({ runCatching { sync(app) } }, "cfc-community").start()
+    }
+
+    private fun mapFor(kind: String) = when (kind) {
+        "phone" -> phones; "domain" -> domains; "app" -> apps; "sms_sender" -> senders; else -> null
+    }
+
+    // ------------------------------------------------------------------------------------------ stockage local
+
+    @Synchronized
+    fun ensureLoaded(ctx: Context) {
+        if (loaded) return
+        loaded = true
+        runCatching {
+            file(ctx).takeIf { it.exists() }?.forEachLine { line ->
+                val c = line.split('\t')
+                if (c.size < 5) return@forEachLine
+                mapFor(c[0])?.put(c[1], Entry(c[2], c[3], c[4].toIntOrNull() ?: 0))
+            }
+        }
+    }
+
+    @Synchronized
+    private fun save(ctx: Context) {
+        runCatching {
+            file(ctx).bufferedWriter().use { w ->
+                listOf("phone" to phones, "domain" to domains, "app" to apps, "sms_sender" to senders).forEach { (k, m) ->
+                    m.forEach { (key, e) -> w.write("$k\t$key\t${e.status}\t${e.category}\t${e.reporters}\n") }
+                }
+            }
+        }
+    }
+}

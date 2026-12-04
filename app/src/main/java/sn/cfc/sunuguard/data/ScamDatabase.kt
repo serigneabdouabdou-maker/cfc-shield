@@ -41,6 +41,7 @@ object ScamDatabase {
 
     @Synchronized
     fun ensureLoaded(context: Context) {
+        CommunityThreats.ensureLoaded(context)
         if (loaded) return
         scamDomains.addAll(seedDomains)
         c2Hosts.addAll(seedC2)
@@ -85,7 +86,9 @@ object ScamDatabase {
 
     fun isScamNumber(raw: String?): Boolean {
         val n = normalizeNumber(raw) ?: return false
-        synchronized(this) { return n in scamNumbers || n in userNumbers }
+        synchronized(this) { if (n in scamNumbers || n in userNumbers) return true }
+        // Liste de la communauté CFC : seuls les numéros confirmés par CFC sont bloqués.
+        return CommunityThreats.phoneLoaded(raw)?.confirmed == true
     }
 
     /** Vrai si l'hôte ou l'un de ses domaines parents est connu comme malveillant. */
@@ -97,10 +100,12 @@ object ScamDatabase {
             while (true) {
                 if (cur in scamDomains || cur in c2Hosts || cur in userDomains || cur in autoDomains || cur in feedDomains) return true
                 val dot = cur.indexOf('.')
-                if (dot < 0) return false
+                if (dot < 0) break
                 cur = cur.substring(dot + 1)
             }
         }
+        // Liste de la communauté CFC (sites suspects ou confirmés).
+        return CommunityThreats.domainLoaded(h) != null
     }
 
     fun isBadApkHash(sha256: String?): Boolean {
@@ -110,7 +115,8 @@ object ScamDatabase {
 
     fun isBadPackage(pkg: String?): Boolean {
         pkg ?: return false
-        synchronized(this) { return pkg in badPackages }
+        synchronized(this) { if (pkg in badPackages) return true }
+        return CommunityThreats.appLoaded(pkg)?.confirmed == true
     }
 
     // --- Listes de l'utilisateur ---
