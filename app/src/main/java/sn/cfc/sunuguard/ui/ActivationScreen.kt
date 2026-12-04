@@ -84,18 +84,33 @@ fun ActivationScreen(status: Protection.Status, onChanged: () -> Unit) {
             }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Autoriser les notifications") }
         }
 
-        if (Protection.needsRestrictedSettingsStep && (!status.accessibility || !status.linkGuard)) {
+        val restricted = Protection.restrictedSettingsBlocked(ctx)
+        if (restricted) {
+            Spacer(Modifier.height(12.dp))
+            ShieldCard(borderColor = levelColor(Level.WARN)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StatusChip("Android bloque 3 protections", Level.WARN)
+                    Text("L'accessibilité, la boîte noire et le détecteur de liens sont grisés tant que l'étape 2 n'est pas faite. " +
+                        "C'est une sécurité d'Android pour les applis installées depuis un fichier, pas une panne.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text("En boutique, l'Installateur CFC (ordinateur + câble USB) active tout en une fois.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (Protection.needsRestrictedSettingsStep && (restricted || !status.accessibility || !status.linkGuard)) {
             StepCard(
                 n++, "Débloquer les « paramètres restreints »",
                 "Sur Android 13 et plus, une appli installée hors Play Store ne peut pas recevoir l'accessibilité " +
-                    "tant que vous ne l'avez pas autorisée. C'est pour cela que l'interrupteur était grisé.",
-                done = false,
+                    "tant que vous ne l'avez pas autorisée. C'est pour cela que les interrupteurs sont grisés.",
+                done = !restricted,
                 steps = listOf(
-                    "Faites d'abord l'étape suivante une fois : Android affichera « Paramètre restreint ». Appuyez sur OK.",
-                    "Revenez ici et appuyez sur « Ouvrir les infos de CFC-Shield ».",
-                    "En haut à droite, touchez ⋮ (trois points).",
-                    "Choisissez « Autoriser les paramètres restreints », puis confirmez avec votre code ou empreinte.",
-                    "Refaites l'étape suivante : l'interrupteur est maintenant actif."
+                    "Appuyez sur « Ouvrir les infos de CFC-Shield » ci-dessous.",
+                    "En haut à droite, touchez ⋮ (les trois points).",
+                    "Choisissez « Autoriser les paramètres restreints » et confirmez avec votre code ou votre empreinte.",
+                    "Si les trois points n'affichent pas ce choix : faites d'abord l'étape « Anti-intrusion » une fois " +
+                        "(Android dit « Paramètre restreint », appuyez sur OK), puis revenez ici.",
+                    "Revenez dans CFC-Shield : cette étape passe au vert et les interrupteurs ne sont plus grisés."
                 )
             ) {
                 OutlinedButton(onClick = { ctx.safeStart(Protection.appDetailsIntent(ctx)) },

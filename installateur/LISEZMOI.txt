@@ -1,0 +1,42 @@
+﻿INSTALLATEUR CFC-SHIELD — installation express en boutique
+CFC (Cissé Family Company) · +221 77 567 47 25
+=========================================================
+
+Ce que fait l'installateur, en une fois :
+  - installe (ou met à jour) CFC-Shield ;
+  - débloque les « paramètres restreints » d'Android 13 et plus ;
+  - active l'anti-intrusion (accessibilité), le détecteur de liens, la boîte noire,
+    le pare-feu, le bouclier APK, le filtre d'appels et les mises à jour CFC ;
+  - exclut la protection de l'économie de batterie ;
+  - désactive à la fin le débogage USB du téléphone (sécurité du client).
+
+Sans fichier APK dans ce dossier, il télécharge tout seul la version distribuée
+(celle choisie dans le tableau CFC, onglet Télécommande).
+
+------------------------------------------------------------
+1. SUR LE TÉLÉPHONE DU CLIENT (une seule fois, 1 minute)
+------------------------------------------------------------
+  a) Paramètres > À propos du téléphone > touchez 7 fois « Numéro de build ».
+     Le message « Vous êtes développeur » apparaît.
+  b) Paramètres > Système > Options pour les développeurs > activez « Débogage USB ».
+     (Tecno / Infinix / itel : Paramètres > Paramètres système > Options pour les développeurs)
+  c) Branchez le téléphone à l'ordinateur avec un câble USB de données.
+  d) Sur le téléphone, acceptez « Autoriser le débogage USB » (cochez « Toujours autoriser »).
+
+------------------------------------------------------------
+2. SUR L'ORDINATEUR
+------------------------------------------------------------
+  Windows : double-cliquez sur  Installer-CFC-Shield.bat
+  Linux / Mac : dans un terminal,  bash installer-cfc-shield.sh
+
+  Répondez aux questions (appli Téléphone par défaut, désactivation du débogage USB).
+
+------------------------------------------------------------
+3. À LA FIN, SUR LE TÉLÉPHONE
+------------------------------------------------------------
+  - CFC-Shield s'ouvre : choisissez la région, puis activez la licence du client.
+  - Tecno / Infinix / itel : Phone Master > Démarrage automatique > autoriser CFC-Shield.
+  - Vérifiez que le débogage USB est bien désactivé.
+
+Remarque : l'installateur n'utilise que les outils officiels de Google (ADB).
+Il ne demande aucun mot de passe et n'envoie aucune donnée du client.

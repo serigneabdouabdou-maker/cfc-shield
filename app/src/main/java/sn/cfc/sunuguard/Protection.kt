@@ -121,6 +121,20 @@ object Protection {
     /** Android 13+ bloque l'accessibilité des applis installées hors magasin : étape « paramètres restreints ». */
     val needsRestrictedSettingsStep: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
+    /**
+     * Android 13+ : une appli installée depuis un fichier est « restreinte » (accessibilité, lecteur de notifications
+     * et données d'utilisation grisés) tant que l'utilisateur n'a pas choisi « Autoriser les paramètres restreints ».
+     * Une appli installée par l'Installateur CFC (câble USB) n'est pas restreinte.
+     */
+    fun restrictedSettingsBlocked(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        return runCatching {
+            val aom = ctx.getSystemService(android.app.AppOpsManager::class.java)
+            aom.unsafeCheckOpNoThrow("android:access_restricted_settings", android.os.Process.myUid(), ctx.packageName) ==
+                android.app.AppOpsManager.MODE_ERRORED
+        }.getOrDefault(false)
+    }
+
     // --- Démarrage des services ---
     fun startRealtime(ctx: Context) {
         runCatching { ContextCompat.startForegroundService(ctx, Intent(ctx, ShieldService::class.java)) }

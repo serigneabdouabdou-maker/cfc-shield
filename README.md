@@ -22,3 +22,9 @@ Application Android anti-intrusion et anti-arnaque, conçue après l'analyse d'u
 Chaque `push` sur `master` compile l'APK dans GitHub Actions et le publie dans les Releases.
 
 Outil de laboratoire : il observe et alerte, il ne pilote jamais d'autres applications.
+
+## Installateur CFC (boutique)
+
+Dossier `installateur/` : installation par câble USB qui active toutes les protections en une fois
+(paramètres restreints d'Android 13+, accessibilité, lecteur de notifications, boîte noire, pare-feu, filtre d'appels,
+batterie), puis désactive le débogage USB. Voir `installateur/LISEZMOI.txt`.
