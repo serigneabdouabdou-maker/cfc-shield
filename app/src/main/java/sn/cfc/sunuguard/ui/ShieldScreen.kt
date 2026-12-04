@@ -161,6 +161,7 @@ fun ShieldScreen(status: Protection.Status, tick: Int, onOpenActivation: () -> U
                     else LinkVerdictCard(v) {
                         if (ScamDatabase.addUserDomain(ctx, v.host)) {
                             EventLog.add(ctx, ShieldEvent.Kind.NETWORK, ShieldEvent.Severity.INFO, "Site ajouté au pare-feu", v.host)
+                            sn.cfc.sunuguard.net.CfcCloud.reportAsync(ctx, "domain", v.host, "faux_lien")
                             onChanged()
                         }
                     }

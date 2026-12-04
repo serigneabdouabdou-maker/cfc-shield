@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>CFC Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: poste de contrôle sobre, rapide, lisible au soleil sur un téléphone.
+   IDEA: le tableau de bord d'un opérateur de sécurité CFC : files à traiter, décisions en un geste.
+   COLOUR: bleu CFC #0870B0 dominant, blanc, rouge CFC #D61F17 pour danger et refus.
+   TYPE: Figtree 800 titres, Figtree 400/600 texte.
+   LAYOUT: barre d'onglets fixe, cartes de décision empilées, colonne unique sur téléphone. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f6fa,#0c1520);--card:light-dark(#fff,#132231);--ink:light-dark(#0d1b2c,#e8eef5);--mut:light-dark(#4a5b70,#9fb0c3);--line:light-dark(#d9e3ef,#22374c);--blue:#0870B0;--blue2:light-dark(#e6f1f9,#0f3350);--red:#D61F17;--red2:light-dark(#fdecea,#3a1513);--ok:light-dark(#15803d,#4ade80);--ok2:light-dark(#e8f6ec,#123222);--warn:light-dark(#b45309,#fbbf24);--warn2:light-dark(#fdf3e2,#3a2a10)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;line-height:1.1;margin:0}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 16px;font-weight:600;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff}button.bad{background:var(--red);border-color:var(--red);color:#fff}button.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+input,select,textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:10px 12px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--blue);color:#fff;padding:14px max(4vw,16px);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.top svg{flex:none}.top h1{font-size:20px}.top small{opacity:.85;font-size:13px}.top .sp{flex:1}
+.top button{background:transparent;border-color:rgba(255,255,255,.5);color:#fff;min-height:38px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:10px max(4vw,16px);background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.tabs button{flex:none;border:0;background:transparent;color:var(--mut)}.tabs button[aria-selected=true]{background:var(--blue2);color:var(--blue)}
+.tabs .n{display:inline-block;min-width:22px;padding:0 6px;margin-left:6px;border-radius:11px;background:var(--red);color:#fff;font-size:13px;line-height:22px}
+main{max-width:1000px;margin:0 auto;padding:18px max(4vw,16px) 60px}
+.msg{padding:12px 14px;border-radius:10px;margin:0 0 14px}.msg.e{background:var(--red2);color:var(--red)}.msg.s{background:var(--ok2);color:var(--ok)}
+</style>
+<header class="top">
+  <svg width="30" height="34" viewBox="0 0 24 26" aria-hidden="true"><path fill="#fff" d="M12 1.5 3.5 5v6c0 5.5 3.6 10.4 8.5 11.8 4.9-1.4 8.5-6.3 8.5-11.8V5z"/><path fill="#0870B0" d="m10.5 16.2-3.7-3.7 1.4-1.4 2.3 2.3 5.3-5.3 1.4 1.4z"/></svg>
+  <div><h1>CFC-Shield · Administration</h1><small id="who">Cissé Family Company</small></div>
+  <span class="sp"></span>
+  <button id="logout" hidden>Déconnexion</button>
+</header>
+<nav class="tabs" id="tabs" hidden></nav>
+<main>
+  <div id="flash"></div>
+
+  <style>
+  .login{max-width:420px;margin:40px auto;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px}
+  .login h2{font-size:26px;margin-bottom:6px}.login p{color:var(--mut);margin:0 0 18px}.login label{display:block;font-weight:600;margin:12px 0 6px}
+  .login button{width:100%;margin-top:18px}
+  </style>
+  <section id="login" class="login" hidden>
+    <h2>Connexion administrateur</h2>
+    <p>Réservé à CFC. Les comptes de l'application ne peuvent pas entrer ici.</p>
+    <form id="loginForm">
+      <label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required>
+      <label for="pw">Mot de passe</label><input id="pw" type="password" autocomplete="current-password" required>
+      <button class="pri" type="submit">Se connecter</button>
+    </form>
+  </section>
+
+  <style>
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:22px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .kpi b{display:block;font-size:clamp(30px,6vw,40px);font-weight:800;line-height:1}.kpi span{color:var(--mut);font-size:14px}
+  .kpi.hot{border-color:var(--red);background:var(--red2)}.kpi.hot b{color:var(--red)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row .grow{flex:1}
+  .val{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .meta{color:var(--mut);font-size:14px}
+  .chip{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap}
+  .chip::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+  .c-red{background:var(--red2);color:var(--red)}.c-warn{background:var(--warn2);color:var(--warn)}.c-ok{background:var(--ok2);color:var(--ok)}.c-blue{background:var(--blue2);color:var(--blue)}
+  .quote{margin:10px 0;padding:10px 12px;border-left:4px solid var(--blue);background:var(--blue2);border-radius:0 8px 8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+  .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  audio{width:100%;margin-top:8px}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.bar select,.bar input{width:auto;flex:1 1 180px}
+  .empty{color:var(--mut);text-align:center;padding:30px 10px}
+  h2.sec{font-size:24px;margin:0 0 14px}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+  label.f{display:block;font-weight:600;margin:10px 0 6px}
+  .hint{color:var(--mut);font-size:14px;margin:4px 0 0}
+  </style>
+  <section id="view"></section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+{
+const SUPABASE_URL = 'https://wdegjktpyhygoaadomdu.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_AB1wxc-dKga_AvS939fMpA_kgvckTbi';
+const REPO = 'serigneabdouabdou-maker/cfc-shield';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const CAT = {arnaque_wave:'Arnaque Wave / Orange Money',faux_agent:'Faux agent',faux_lien:'Faux lien / site',appli_espionne:'Appli espionne',faux_gain:'Faux gain / loterie',harcelement:'Harcèlement',autre:'Autre'};
+const KIND = {phone:'Numéro',domain:'Site',app:'Application',sms_sender:'Expéditeur SMS'};
+const TST = {en_attente:['En attente','c-blue'],suspect:['Suspect','c-warn'],confirme:['Arnaque confirmée','c-red'],conteste:['Contesté (retiré)','c-ok'],rejete:['Rejeté (retiré)','c-ok']};
+const RST = {en_attente:['À modérer','c-blue'],publie:['Publié','c-ok'],rejete:['Rejeté','c-red']};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const chip = ([t, c]) => `<span class="chip ${c}">${esc(t)}</span>`;
+const when = d => { try { return new Date(d).toLocaleString('fr-FR', {dateStyle:'short', timeStyle:'short'}); } catch { return ''; } };
+const $ = id => document.getElementById(id);
+const view = $('view');
+let tab = 'dash', counts = {};
+
+function flash(text, ok) {
+  $('flash').innerHTML = text ? `<p class="msg ${ok ? 's' : 'e'}">${esc(text)}</p>` : '';
+  if (text) setTimeout(() => { $('flash').innerHTML = ''; }, ok ? 3500 : 8000);
+}
+async function rpc(name, args) {
+  const { data, error } = await sb.rpc(name, args || {});
+  if (error) throw new Error(error.message);
+  return data;
+}
+async function act(fn, okText) {
+  try { await fn(); if (okText) flash(okText, true); await refreshCounts(); await render(); }
+  catch (e) { flash(e.message); }
+}
+
+const TABS = [['dash','Tableau de bord'],['mod','À modérer','reports_pending'],['threats','Menaces'],['disputes','Contestations','disputes_new'],['alerts','Alertes CFC'],['remote','Télécommande']];
+function drawTabs() {
+  $('tabs').innerHTML = TABS.map(([k, l, c]) =>
+    `<button role="tab" data-t="${k}" aria-selected="${tab === k}">${esc(l)}${c && counts[c] ? `<span class="n">${counts[c]}</span>` : ''}</button>`).join('');
+}
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (!b) return; tab = b.dataset.t; drawTabs(); render(); });
+
+async function refreshCounts() { try { counts = await rpc('admin_dashboard'); } catch { counts = {}; } drawTabs(); }
+
+// ------------------------------------------------------------------ vues
+async function render() {
+  view.innerHTML = '<p class="empty">Chargement…</p>';
+  try { await ({dash, mod, threats, disputes, alerts, remote})[tab](); }
+  catch (e) { view.innerHTML = `<p class="msg e">${esc(e.message)}</p>`; }
+}
+
+async function dash() {
+  const c = counts;
+  const k = (v, l, hot) => `<div class="kpi${hot && v > 0 ? ' hot' : ''}"><b>${Number(v || 0)}</b><span>${esc(l)}</span></div>`;
+  view.innerHTML = `<h2 class="sec">${c.reports_pending > 0 ? `${c.reports_pending} signalement(s) à modérer` : 'Tout est à jour'}</h2>
+  <div class="kpis">${k(c.reports_pending, 'Signalements à modérer', true)}${k(c.disputes_new, 'Contestations à traiter', true)}
+  ${k(c.threats_confirmed, 'Arnaques confirmées (bloquées)')}${k(c.threats_suspect, 'Suspects (avertissement)')}
+  ${k(c.threats_waiting, 'En attente (moins de 3 signalements)')}${k(c.reports_today, 'Signalements sur 24 h')}
+  ${k(c.members, 'Téléphones inscrits')}${k(c.members_7d, 'Nouveaux sur 7 jours')}${k(c.alerts_published, 'Alertes publiées')}</div>
+  <div class="card"><h3>Comment ça marche</h3>
+  <p class="meta">Un signalement n'apparaît dans le fil public qu'après « Publier ». Un numéro devient suspect automatiquement à 3 personnes différentes : les téléphones avertissent à l'appel. « Confirmer l'arnaque » le bloque sur tous les téléphones. « Retirer » l'enlève partout.</p></div>`;
+}
+
+function reportCard(r) {
+  const voice = r.audio_path ? `<audio controls preload="none" src="${esc(SUPABASE_URL + '/storage/v1/object/public/voices/' + r.audio_path)}"></audio>` : '';
+  return `<article class="card" data-id="${Number(r.id)}" data-t="${Number(r.threat_id)}">
+    <div class="row"><span class="grow val">${esc(r.value)}</span>${chip(RST[r.status] || [r.status, 'c-blue'])}</div>
+    <div class="meta">${esc(KIND[r.kind] || r.kind)} · ${esc(CAT[r.category] || r.category)} · ${esc(when(r.created_at))}</div>
+    <div class="meta">Auteur : ${esc(r.anonymous ? 'Anonyme' : r.author)}${r.author_reports > 1 ? ` · ${Number(r.author_reports)} signalements au total` : ''}${r.author_banned ? ' · BLOQUÉ' : ''}</div>
+    <div class="meta">Liste : ${chip(TST[r.threat_status] || [r.threat_status, 'c-blue'])} · signalé par ${Number(r.reporters)} personne(s)</div>
+    ${r.message ? `<div class="quote">${esc(r.message)}</div>` : ''}${voice}
+    <div class="acts">
+      ${r.status !== 'publie' ? '<button class="ok" data-a="pub">Publier</button>' : ''}
+      ${r.status !== 'rejete' ? '<button data-a="rej">Rejeter</button>' : ''}
+      ${r.threat_status !== 'confirme' ? '<button class="bad" data-a="conf">Confirmer l\'arnaque</button>' : ''}
+      ${!r.author_banned ? '<button data-a="ban">Bloquer l\'auteur</button>' : ''}
+    </div></article>`;
+}
+
+async function mod() {
+  const st = view.dataset.rst || 'en_attente';
+  const list = await rpc('admin_reports', { p_status: st === 'tous' ? null : st, p_limit: 100 });
+  view.innerHTML = `<h2 class="sec">Signalements</h2>
+  <div class="bar"><select id="rst"><option value="en_attente">À modérer</option><option value="publie">Publiés</option><option value="rejete">Rejetés</option><option value="tous">Tous</option></select></div>
+  ${list.length ? list.map(reportCard).join('') : '<p class="empty">Aucun signalement ici.</p>'}`;
+  $('rst').value = st;
+  $('rst').onchange = e => { view.dataset.rst = e.target.value; render(); };
+}
+
+view.addEventListener('click', e => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const card = b.closest('[data-id]'); const id = Number(card?.dataset.id); const tid = Number(card?.dataset.t);
+  const a = b.dataset.a;
+  if (a === 'pub') act(() => rpc('admin_set_report', { p_id: id, p_status: 'publie' }), 'Publié dans le fil.');
+  if (a === 'rej') act(() => rpc('admin_set_report', { p_id: id, p_status: 'rejete' }), 'Signalement rejeté.');
+  if (a === 'conf') act(() => rpc('admin_set_threat', { p_id: tid, p_status: 'confirme', p_note: null }), 'Arnaque confirmée : bloquée sur tous les téléphones.');
+  if (a === 'ban') confirmBox(b, 'Bloquer cet auteur et rejeter tous ses signalements ?', () =>
+    act(() => rpc('admin_ban_author', { p_report_id: id }), 'Auteur bloqué.'));
+  if (a === 'tconf') act(() => rpc('admin_set_threat', { p_id: id, p_status: 'confirme', p_note: null }), 'Confirmé et bloqué partout.');
+  if (a === 'tsus') act(() => rpc('admin_set_threat', { p_id: id, p_status: 'suspect', p_note: null }), 'Repassé en suspect.');
+  if (a === 'trem') act(() => rpc('admin_set_threat', { p_id: id, p_status: 'rejete', p_note: null }), 'Retiré de tous les téléphones.');
+  if (a === 'dacc') act(() => rpc('admin_set_dispute', { p_id: id, p_status: 'accepte' }), 'Contestation acceptée : retiré partout.');
+  if (a === 'dref') act(() => rpc('admin_set_dispute', { p_id: id, p_status: 'refuse' }), 'Contestation refusée.');
+  if (a === 'aedit') editAlert(JSON.parse(card.dataset.json));
+  if (a === 'adel') confirmBox(b, 'Supprimer cette alerte ?', () => act(() => rpc('admin_delete_alert', { p_id: id }), 'Alerte supprimée.'));
+  if (a === 'apub') { const j = JSON.parse(card.dataset.json); act(() => rpc('admin_save_alert', { p_id: j.id, p_title: j.title, p_body: j.body, p_level: j.level, p_published: !j.published, p_audio_url: j.audio_url }), j.published ? 'Alerte retirée.' : 'Alerte publiée sur toutes les applis.'); }
+  if (a === 'build') act(() => rpc('admin_set_config', { p_key: 'stable_build', p_value: b.dataset.v }), `Version ${b.dataset.v} proposée à tous les clients.`);
+});
+
+function confirmBox(btn, text, onYes) {
+  const box = document.createElement('div'); box.className = 'acts';
+  box.innerHTML = `<span class="meta grow">${esc(text)}</span><button class="bad">Oui</button><button>Non</button>`;
+  btn.closest('.acts').after(box);
+  const [yes, no] = box.querySelectorAll('button');
+  yes.onclick = () => { box.remove(); onYes(); }; no.onclick = () => box.remove();
+}
+
+async function threats() {
+  const st = view.dataset.tst || '', q = view.dataset.q || '';
+  const list = await rpc('admin_threats', { p_status: st || null, p_search: q || null, p_limit: 200 });
+  view.innerHTML = `<h2 class="sec">Liste des menaces</h2>
+  <div class="bar"><select id="tst"><option value="">Tous</option><option value="confirme">Confirmés</option><option value="suspect">Suspects</option><option value="en_attente">En attente</option><option value="rejete">Retirés</option><option value="conteste">Contestés</option></select>
+  <input id="tq" type="search" placeholder="Chercher un numéro ou un site" value="${esc(q)}"><button id="tgo">Chercher</button></div>
+  <details class="card"><summary><b>Ajouter une arnaque confirmée</b></summary>
+    <form id="addT"><div class="grid2"><div><label class="f" for="ak">Type</label><select id="ak">${Object.entries(KIND).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
+    <div><label class="f" for="av">Valeur</label><input id="av" required placeholder="77 123 45 67 ou site.xyz"></div>
+    <div><label class="f" for="ac">Catégorie</label><select id="ac">${Object.entries(CAT).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
+    <div><label class="f" for="an">Note interne</label><input id="an" placeholder="Source, preuve…"></div></div>
+    <div class="acts"><button class="bad" type="submit">Bloquer sur tous les téléphones</button></div></form></details>
+  ${list.length ? list.map(t => `<article class="card" data-id="${Number(t.id)}">
+    <div class="row"><span class="grow val">${esc(t.value || t.display)}</span>${chip(TST[t.status] || [t.status, 'c-blue'])}</div>
+    <div class="meta">${esc(KIND[t.kind] || t.kind)} · ${esc(CAT[t.category] || t.category)} · ${Number(t.reporters)} personne(s) · ${Number(t.reports)} signalement(s) · vu le ${esc(when(t.last_seen))}</div>
+    ${t.moderator_note ? `<div class="quote">${esc(t.moderator_note)}</div>` : ''}
+    <div class="acts">${t.status !== 'confirme' ? '<button class="bad" data-a="tconf">Confirmer</button>' : ''}
+    ${t.status === 'confirme' ? '<button data-a="tsus">Repasser en suspect</button>' : ''}
+    ${!['rejete', 'conteste'].includes(t.status) ? '<button data-a="trem">Retirer</button>' : ''}</div></article>`).join('') : '<p class="empty">Aucune menace.</p>'}`;
+  $('tst').value = st;
+  $('tst').onchange = e => { view.dataset.tst = e.target.value; render(); };
+  const go = () => { view.dataset.q = $('tq').value.trim(); render(); };
+  $('tgo').onclick = go; $('tq').onkeydown = e => { if (e.key === 'Enter') go(); };
+  $('addT').onsubmit = e => { e.preventDefault(); act(() => rpc('admin_add_threat', { p_kind: $('ak').value, p_value: $('av').value, p_category: $('ac').value, p_note: $('an').value || null }), 'Ajouté et bloqué sur tous les téléphones.'); };
+}
+
+async function disputes() {
+  const list = await rpc('admin_disputes', { p_status: null });
+  view.innerHTML = `<h2 class="sec">Contestations</h2><p class="meta">Une personne dit que son numéro a été signalé à tort. Accepter retire le numéro de tous les téléphones.</p>
+  ${list.length ? list.map(d => `<article class="card" data-id="${Number(d.id)}">
+    <div class="row"><span class="grow val">${esc(d.value)}</span>${chip(d.status === 'nouveau' ? ['Nouveau', 'c-blue'] : d.status === 'accepte' ? ['Accepté', 'c-ok'] : ['Refusé', 'c-red'])}</div>
+    <div class="meta">${esc(when(d.created_at))}${d.threat_status ? ' · liste : ' + esc((TST[d.threat_status] || [d.threat_status])[0]) + ` · ${Number(d.reporters)} signalement(s)` : ' · pas dans la liste'}</div>
+    <div class="quote">${esc(d.message)}</div>${d.contact ? `<div class="meta">Contact : ${esc(d.contact)}</div>` : ''}
+    ${d.status === 'nouveau' ? '<div class="acts"><button class="ok" data-a="dacc">Accepter et retirer</button><button data-a="dref">Refuser</button></div>' : ''}</article>`).join('') : '<p class="empty">Aucune contestation.</p>'}`;
+}
+
+async function alerts() {
+  const list = await rpc('admin_alerts');
+  view.innerHTML = `<h2 class="sec">Alertes CFC</h2><div class="acts" style="margin:0 0 14px"><button class="pri" id="newA">Nouvelle alerte</button></div><div id="aform"></div>
+  ${list.length ? list.map(a => `<article class="card" data-id="${Number(a.id)}" data-json="${esc(JSON.stringify(a))}">
+    <div class="row"><h3 class="grow">${esc(a.title)}</h3>${chip(a.published ? ['Publiée', 'c-ok'] : ['Brouillon', 'c-blue'])}${chip(a.level === 'urgent' ? ['Urgent', 'c-red'] : a.level === 'attention' ? ['Attention', 'c-warn'] : ['Info', 'c-blue'])}</div>
+    <div class="meta">${esc(when(a.created_at))}</div>${a.body ? `<div class="quote">${esc(a.body)}</div>` : ''}
+    <div class="acts"><button class="${a.published ? '' : 'ok'}" data-a="apub">${a.published ? 'Retirer' : 'Publier'}</button><button data-a="aedit">Modifier</button><button data-a="adel">Supprimer</button></div></article>`).join('') : '<p class="empty">Aucune alerte.</p>'}`;
+  $('newA').onclick = () => editAlert({ id: null, title: '', body: '', level: 'attention', published: false, audio_url: '' });
+}
+
+function editAlert(a) {
+  const f = $('aform'); if (!f) return;
+  f.innerHTML = `<form class="card" id="af"><label class="f" for="at">Titre</label><input id="at" required maxlength="120" value="${esc(a.title)}">
+  <label class="f" for="ab">Message</label><textarea id="ab" rows="5">${esc(a.body)}</textarea>
+  <div class="grid2"><div><label class="f" for="al">Niveau</label><select id="al"><option value="info">Info</option><option value="attention">Attention</option><option value="urgent">Urgent</option></select></div>
+  <div><label class="f" for="au">Lien d'un vocal MP3 (facultatif)</label><input id="au" type="url" value="${esc(a.audio_url || '')}"></div></div>
+  <label class="row" style="margin-top:12px"><input type="checkbox" id="ap" style="width:22px;min-height:22px" ${a.published ? 'checked' : ''}> Publier tout de suite sur toutes les applis</label>
+  <div class="acts"><button class="pri" type="submit">Enregistrer</button><button type="button" id="acan">Annuler</button></div></form>`;
+  $('al').value = a.level || 'info';
+  $('acan').onclick = () => { f.innerHTML = ''; };
+  $('af').onsubmit = e => { e.preventDefault(); act(() => rpc('admin_save_alert', { p_id: a.id, p_title: $('at').value, p_body: $('ab').value, p_level: $('al').value, p_published: $('ap').checked, p_audio_url: $('au').value || null }), 'Alerte enregistrée.'); };
+  f.scrollIntoView({ behavior: 'smooth' });
+}
+
+async function remote() {
+  const cfg = await rpc('admin_config');
+  const v = Object.fromEntries(cfg.map(c => [c.key, c.value]));
+  let rel = [];
+  try { const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=8`); if (r.ok) rel = await r.json(); } catch {}
+  const builds = rel.filter(r => /^v\d+$/.test(r.tag_name));
+  view.innerHTML = `<h2 class="sec">Télécommande des applis</h2>
+  <div class="card"><h3>Version distribuée aux clients</h3><p class="meta">Actuellement : <b>${esc(v.stable_build === '0' ? 'aucune' : 'n° ' + v.stable_build)}</b>. Les applis plus anciennes proposent la mise à jour dans les heures qui suivent.</p>
+  ${builds.length ? builds.map(r => { const n = r.tag_name.slice(1); const unsigned = /NON SIGN/i.test(r.name);
+    return `<div class="row" style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px"><div class="grow"><b>${esc(r.name)}</b><div class="meta">${esc(when(r.published_at))}</div></div>
+    ${unsigned ? chip(['Non signée', 'c-red']) : n === v.stable_build ? chip(['Distribuée', 'c-ok']) : `<button class="pri" data-a="build" data-v="${esc(n)}">Distribuer</button>`}</div>`; }).join('') : '<p class="meta">Liste des versions indisponible.</p>'}</div>
+  <form class="card" id="cf"><h3>Réglages</h3>
+  <label class="f" for="k_announcement">Message CFC sur l'accueil de toutes les applis</label><textarea id="k_announcement" rows="3" placeholder="Vide = aucun message">${esc(v.announcement)}</textarea>
+  <label class="f" for="k_update_notes">Nouveautés montrées avec la mise à jour</label><textarea id="k_update_notes" rows="3">${esc(v.update_notes)}</textarea>
+  <div class="grid2"><div><label class="f" for="k_min_build">Version minimale obligatoire</label><input id="k_min_build" inputmode="numeric" value="${esc(v.min_build)}"><p class="hint">0 = aucune. Pour une faille grave seulement.</p></div>
+  <div><label class="f" for="k_suspect_threshold">Personnes pour passer « suspect »</label><input id="k_suspect_threshold" inputmode="numeric" value="${esc(v.suspect_threshold)}"></div></div>
+  <div class="acts"><button class="pri" type="submit">Enregistrer les réglages</button></div></form>`;
+  $('cf').onsubmit = e => { e.preventDefault(); act(async () => {
+    for (const k of ['announcement', 'update_notes', 'min_build', 'suspect_threshold']) {
+      const nv = $('k_' + k).value.trim(); if (nv !== (v[k] || '')) await rpc('admin_set_config', { p_key: k, p_value: nv });
+    } }, 'Réglages enregistrés.'); };
+}
+
+// ------------------------------------------------------------------ session
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { $('login').hidden = false; view.innerHTML = ''; $('tabs').hidden = true; $('logout').hidden = true; return; }
+  let ok = false; try { ok = await rpc('is_moderator'); } catch {}
+  if (!ok) { await sb.auth.signOut(); $('login').hidden = false; flash('Ce compte n\'est pas administrateur CFC. Demandez son activation.'); return; }
+  $('login').hidden = true; $('tabs').hidden = false; $('logout').hidden = false;
+  $('who').textContent = session.user.email || 'Administrateur';
+  await refreshCounts(); await render();
+}
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('pw').value });
+  if (error) flash(error.message === 'Invalid login credentials' ? 'E-mail ou mot de passe incorrect.' : error.message);
+  else { $('pw').value = ''; boot(); }
+});
+$('logout').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+setInterval(() => { if (!$('tabs').hidden) refreshCounts(); }, 60000);
+boot();
+}
+</script>
+</body>
+</html>

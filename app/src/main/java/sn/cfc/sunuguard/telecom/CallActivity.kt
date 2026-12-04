@@ -187,6 +187,7 @@ private fun CallScreen(onFinished: () -> Unit, onActive: (Boolean) -> Unit) {
                     OutlinedButton(onClick = {
                         ScamDatabase.reportNumberLocally(ctx, raw)
                         EventLog.add(ctx, ShieldEvent.Kind.CALL, ShieldEvent.Severity.WARN, "Numéro bloqué pendant l'appel", raw)
+                        sn.cfc.sunuguard.net.CfcCloud.reportAsync(ctx, "phone", raw, "autre")
                         CallManager.reject()
                     }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Icon(ShieldIcons.Block, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Bloquer et signaler")

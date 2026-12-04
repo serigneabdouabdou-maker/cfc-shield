@@ -28,3 +28,14 @@ Compte Supabase séparé « CFC Sécurité ». Aucune donnée de Jokko.
 3. Dans `threats`, passer `status` à `confirme` (bloqué sur tous les téléphones) ou `rejete` / `conteste` (retiré partout).
 4. `disputes` : traiter les contestations, puis mettre `status` à `accepte` ou `refuse`.
 5. `alerts` : écrire une alerte, mettre `published` à `true`.
+
+## Tableau d'administration
+
+Page web : `docs/admin/index.html`, publiée par GitHub Pages à l'adresse
+`https://serigneabdouabdou-maker.github.io/cfc-shield/admin/`.
+
+- Connexion par e-mail et mot de passe d'un compte administrateur (créé dans Supabase → Authentication → Users).
+- Un compte ne devient administrateur que si `members.is_moderator = true` (fait par CFC dans Supabase).
+- Onglets : tableau de bord, signalements à modérer (numéro en clair, message, vocal), menaces, contestations,
+  alertes CFC, télécommande (version distribuée, message d'accueil, version minimale, seuil « suspect »).
+- Toutes les actions passent par les fonctions `admin_*` du serveur, qui refusent tout compte non administrateur.

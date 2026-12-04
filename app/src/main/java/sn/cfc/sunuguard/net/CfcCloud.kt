@@ -101,6 +101,18 @@ object CfcCloud {
         call("POST", "/rest/v1/reports", body.toString(), access, prefer = "return=minimal")
     }
 
+    /** Signalement rapide en arrière-plan (bouton « Bloquer et signaler », lien dangereux bloqué). */
+    fun reportAsync(ctx: Context, kind: String, value: String, category: String) {
+        val app = ctx.applicationContext
+        Thread({
+            val r = runCatching { report(app, kind, value, category, null, null, anonymous = true) }
+            sn.cfc.sunuguard.data.EventLog.add(app, sn.cfc.sunuguard.data.ShieldEvent.Kind.SYSTEM,
+                sn.cfc.sunuguard.data.ShieldEvent.Severity.INFO,
+                if (r.isSuccess) "Signalé à la communauté CFC" else "Signalement non envoyé",
+                if (r.isSuccess) value else "$value — ${r.exceptionOrNull()?.message}")
+        }, "cfc-report").start()
+    }
+
     fun dispute(ctx: Context, kind: String, value: String, message: String, contact: String?) {
         val (access, _) = token(ctx)
         val body = JSONObject().put("kind", kind).put("value_raw", value).put("message", message.trim().take(1000))
