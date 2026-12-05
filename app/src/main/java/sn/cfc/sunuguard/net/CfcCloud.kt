@@ -155,11 +155,14 @@ object CfcCloud {
     fun feed(before: Long? = null): List<FeedItem> {
         val body = JSONObject().put("p_limit", 30).put("p_before", before ?: JSONObject.NULL)
         val arr = JSONArray(call("POST", "/rest/v1/rpc/community_feed", body.toString()))
+        val paths = (0 until arr.length()).mapNotNull { i ->
+            arr.getJSONObject(i).optString("audio_path").takeIf { a -> a.isNotBlank() && a != "null" } }
+        val signed = runCatching { signVoices(paths) }.getOrDefault(emptyMap())
         return (0 until arr.length()).map { i -> arr.getJSONObject(i).let {
             FeedItem(it.getLong("id"), it.getString("created_at"), it.getString("kind"), it.getString("display"),
                 it.getString("category"), it.getString("threat_status"), it.optInt("reporters"),
                 it.optString("message").takeIf { m -> m.isNotBlank() && m != "null" },
-                it.optString("audio_path").takeIf { a -> a.isNotBlank() && a != "null" }?.let { a -> voiceUrl(a) },
+                it.optString("audio_path").takeIf { a -> a.isNotBlank() && a != "null" }?.let { a -> signed[a] },
                 it.optString("author", "Anonyme"))
         } }
     }
@@ -180,7 +183,24 @@ object CfcCloud {
             "/rest/v1/threats?select=kind,value_hash,value,category,status,reporters,updated_at&order=updated_at.asc&limit=$limit$filter"))
     }
 
-    fun voiceUrl(path: String) = "$base/storage/v1/object/public/voices/$path"
+    /**
+     * Les vocaux sont privés (depuis 0.8.117) : le serveur délivre des liens d'écoute valables 1 heure,
+     * uniquement pour les vocaux des signalements publiés (règle vérifiée côté serveur).
+     */
+    private fun signVoices(paths: List<String>): Map<String, String> {
+        if (paths.isEmpty()) return emptyMap()
+        val body = JSONObject().put("expiresIn", 3600).put("paths", JSONArray(paths.distinct()))
+        val arr = JSONArray(call("POST", "/storage/v1/object/sign/voices", body.toString()))
+        val out = HashMap<String, String>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val path = o.optString("path")
+            val url = o.optString("signedURL").ifBlank { o.optString("signedUrl") }
+            if (path.isBlank() || url.isBlank() || url == "null") continue
+            out[path] = if (url.startsWith("http")) url else "$base/storage/v1$url"
+        }
+        return out
+    }
 
     private fun uploadVoice(access: String, uid: String, f: File): String {
         if (f.length() > 1_000_000) throw CloudException("Vocal trop long (30 secondes maximum).")
@@ -192,7 +212,9 @@ object CfcCloud {
         c.setRequestProperty("Authorization", "Bearer $access")
         c.setRequestProperty("Content-Type", "audio/mp4")
         c.outputStream.use { out -> f.inputStream().use { it.copyTo(out) } }
-        if (c.responseCode !in 200..299) throw CloudException("Envoi du vocal impossible (${c.responseCode}).")
+        val code = c.responseCode
+        if (code == 400 || code == 403) throw CloudException("Limite atteinte : 5 messages vocaux par jour. Envoyez votre signalement sans vocal ou réessayez demain.")
+        if (code !in 200..299) throw CloudException("Envoi du vocal impossible ($code).")
         return path
     }
 

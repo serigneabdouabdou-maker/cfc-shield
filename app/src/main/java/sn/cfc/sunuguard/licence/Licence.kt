@@ -31,33 +31,42 @@ object Licence {
         val licenceExpires: Long,
         val licenceActive: Boolean,
         val region: String?,
-        val checkedAt: Long
+        val checkedAt: Long,
+        /** Heure de référence (anti-recul d'horloge). */
+        val now: Long = System.currentTimeMillis(),
+        /** Vrai si la date de fin d'essai vient du serveur CFC. */
+        val trialConfirmed: Boolean = true
     ) {
-        val inTrial get() = !licenceActive && trialEnds > System.currentTimeMillis()
-        val trialDaysLeft get() = ((trialEnds - System.currentTimeMillis()) / 86_400_000L + 1).coerceAtLeast(0)
+        val inTrial get() = !(licenceActive && licenceExpires > now) && trialEnds > now
+        val trialDaysLeft get() = LicencePolicy.daysLeft(now, trialEnds)
+        val fullAccess get() = LicencePolicy.isFull(now, licenceActive, licenceExpires, trialEnds)
     }
 
     val regions = listOf("Dakar", "Diourbel", "Fatick", "Kaffrine", "Kaolack", "Kédougou", "Kolda", "Louga", "Matam",
         "Saint-Louis", "Sédhiou", "Tambacounda", "Thiès", "Ziguinchor", "Hors du Sénégal")
 
     private const val PREFS = "licence"
-    private const val TRIAL_DAYS = 7
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Protection complète disponible ? (décision locale, hors connexion, mise à jour par le serveur). */
-    fun full(ctx: Context): Boolean = state(ctx).let { s ->
-        val now = System.currentTimeMillis()
-        (s.licenceActive && s.licenceExpires > now) || s.trialEnds > now
-    }
+    fun full(ctx: Context): Boolean = state(ctx).fullAccess
 
     fun state(ctx: Context): State {
         val p = prefs(ctx)
-        val firstLocal = p.getLong("first_local", 0L).takeIf { it > 0 } ?: System.currentTimeMillis().also {
+        val local = System.currentTimeMillis()
+        val firstLocal = p.getLong("first_local", 0L).takeIf { it > 0 } ?: local.also {
             p.edit().putLong("first_local", it).apply()
         }
+        // Anti-recul d'horloge : on retient la plus grande heure vue (écriture au plus toutes les 10 minutes).
+        val maxSeen = p.getLong("max_seen", 0L)
+        if (local - maxSeen > 10 * 60_000L) p.edit().putLong("max_seen", local).apply()
+        val now = LicencePolicy.trustedNow(local, maxSeen)
+        val serverTrialEnd = if (p.contains("trial_ends")) p.getLong("trial_ends", 0L) else null
         return State(
+            now = now,
+            trialConfirmed = serverTrialEnd != null,
             full = p.getBoolean("full", true),
-            trialEnds = p.getLong("trial_ends", firstLocal + TRIAL_DAYS * 86_400_000L),
+            trialEnds = LicencePolicy.effectiveTrialEnd(serverTrialEnd, firstLocal),
             licenceCode = p.getString("code", null),
             client = p.getString("client", null),
             plan = p.getString("plan", null),
@@ -123,6 +132,8 @@ object Licence {
         o.optString("region").takeIf { it.isNotBlank() && it != "null" }?.let {
             if (region(ctx) == null) e.putString("region", it)
         }
+        // L'heure du serveur fait foi : elle corrige aussi une horloge de téléphone réglée dans le futur.
+        parseTime(o.optString("server_time"))?.let { e.putLong("max_seen", it) }
         e.putLong("checked_at", System.currentTimeMillis())
         e.apply()
     }

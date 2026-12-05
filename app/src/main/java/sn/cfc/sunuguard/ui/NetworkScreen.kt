@@ -58,6 +58,7 @@ fun NetworkScreen(status: Protection.Status, tick: Int, onChanged: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     val userDomains = remember(refresh) { ScamDatabase.userDomains() }
     val events = remember(refresh) { EventLog.byKind(ctx, ShieldEvent.Kind.NETWORK) }
+    val privateDns = remember(refresh) { sn.cfc.sunuguard.net.PrivateDns.strictProvider(ctx) }
 
     val vpnLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) Protection.startFirewall(ctx)
@@ -88,6 +89,26 @@ fun NetworkScreen(status: Protection.Status, tick: Int, onChanged: () -> Unit) {
                         guard.require("Couper le pare-feu") { Protection.stopFirewall(ctx); onChanged() }
                     }
                 })
+            }
+        }
+
+        if (privateDns != null) {
+            Spacer(Modifier.height(12.dp))
+            ShieldCard(borderColor = levelColor(Level.DANGER).copy(alpha = 0.6f)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Le pare-feu est contourné", style = MaterialTheme.typography.titleMedium,
+                        color = levelColor(Level.DANGER))
+                    Spacer(Modifier.height(4.dp))
+                    Text("« DNS privé » est réglé sur $privateDns : Android envoie vos requêtes directement à ce " +
+                        "fournisseur, sans passer par CFC-Shield. Les sites dangereux ne peuvent pas être bloqués.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(4.dp))
+                    Text(sn.cfc.sunuguard.net.PrivateDns.HELP, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface)
+                    TextButton(onClick = { sn.cfc.sunuguard.net.PrivateDns.openSettings(ctx) }) {
+                        Text("Ouvrir les réglages")
+                    }
+                }
             }
         }
 

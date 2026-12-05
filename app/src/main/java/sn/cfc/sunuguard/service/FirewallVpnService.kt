@@ -21,7 +21,9 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import sn.cfc.sunuguard.net.NetLog
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Pare-feu réseau LOCAL par filtrage DNS.
@@ -31,13 +33,21 @@ import java.util.concurrent.Executors
  * logiciels espions), la réponse est « ce site n'existe pas » : la connexion n'a jamais lieu,
  * pour toutes les applications du téléphone, y compris un malware déjà installé.
  * Les autres requêtes sont transmises normalement. Le reste du trafic ne passe pas par le VPN.
- * Aucune donnée ne quitte le téléphone vers CFC.
+ * Les requêtes DNS ne sont jamais envoyées à CFC (seuls les domaines jugés dangereux par l'analyse des liens
+ * peuvent être partagés, si l'utilisateur laisse la protection collective activée).
+ *
+ * Limites : seul le DNS classique (UDP 53) est filtré. Le « DNS privé » d'Android en mode « nom d'hôte »
+ * passe à côté (détecté et signalé, voir net/PrivateDns) ; le DNS-over-HTTPS des navigateurs est
+ * neutralisé (voir DnsBypass) ; une appli qui contacte directement une adresse IP n'est pas filtrée.
  */
 class FirewallVpnService : VpnService() {
 
     private var tun: ParcelFileDescriptor? = null
     private var reader: Thread? = null
-    private val pool = Executors.newFixedThreadPool(4)
+    // File bornée : sur un réseau lent, les requêtes en trop sont abandonnées (l'appli redemande)
+    // au lieu de s'accumuler sans fin en mémoire.
+    private val pool = ThreadPoolExecutor(4, 4, 30L, TimeUnit.SECONDS, ArrayBlockingQueue(MAX_PENDING),
+        ThreadPoolExecutor.DiscardPolicy())
     private var upstream: List<InetAddress> = emptyList()
     private val lastNotified = HashMap<String, Long>()
 
@@ -97,6 +107,7 @@ class FirewallVpnService : VpnService() {
         EventLog.add(this, ShieldEvent.Kind.NETWORK, ShieldEvent.Severity.INFO, "Pare-feu activé",
             "Filtrage des sites malveillants pour toutes les applications.")
         reader = Thread({ readLoop(fd) }, "cfc-dns-reader").also { it.start() }
+        sn.cfc.sunuguard.net.PrivateDns.warnIfStrict(this)
     }
 
     private fun stopVpn() {
@@ -141,6 +152,11 @@ class FirewallVpnService : VpnService() {
         val uid = ownerUid(ip)
         val pkg = if (uid >= 0) runCatching { packageManager.getPackagesForUid(uid)?.firstOrNull() }.getOrNull() else null
 
+        if (DnsBypass.isDohEndpoint(qname)) {
+            // DNS chiffré d'un navigateur : réponse « n'existe pas » pour qu'il repasse par le pare-feu.
+            Dns.nxdomain(query)?.let { write(out, Ipv4Udp.build(ip.dst, ip.src, 53, ip.srcPort, it)) }
+            return
+        }
         val malicious = ScamDatabase.isScamDomain(qname) || sn.cfc.sunuguard.data.StalkerwareDb.isTrackerHost(qname)
         val appBlocked = pkg != null && pkg in Prefs.netBlockedApps(this)
         if (uid >= 0) runCatching { NetLog.record(this, uid, qname, malicious || appBlocked) }
@@ -161,7 +177,7 @@ class FirewallVpnService : VpnService() {
             val r = runCatching {
                 DatagramSocket().use { s ->
                     protect(s)
-                    s.soTimeout = 4000
+                    s.soTimeout = UPSTREAM_TIMEOUT_MS
                     s.send(DatagramPacket(query, query.size, server, 53))
                     val rb = ByteArray(4096)
                     val p = DatagramPacket(rb, rb.size)
@@ -207,6 +223,8 @@ class FirewallVpnService : VpnService() {
         const val ACTION_STOP = "sn.cfc.sunuguard.FW_STOP"
         private const val VPN_ADDRESS = "10.111.222.1"
         private const val VPN_DNS = "10.111.222.2"
+        private const val MAX_PENDING = 256
+        private const val UPSTREAM_TIMEOUT_MS = 2500
         @Volatile var running = false
     }
 }

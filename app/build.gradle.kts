@@ -77,4 +77,7 @@ dependencies {
     implementation("com.googlecode.libphonenumber:libphonenumber:8.13.50")
     // Verrouillage de CFC-Shield (empreinte, visage, code) — AndroidX Biometric
     implementation("androidx.biometric:biometric:1.1.0")
+
+    // Tests automatiques (exécutés par GitHub Actions avant chaque compilation de l'APK)
+    testImplementation("junit:junit:4.13.2")
 }

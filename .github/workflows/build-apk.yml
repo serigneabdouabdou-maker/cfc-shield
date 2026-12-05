@@ -53,7 +53,15 @@ jobs:
       - name: Construire l'APK
         env:
           CFC_SIGNING_PASSWORD: ${{ secrets.CFC_SIGNING_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        # Les tests automatiques passent d'abord : s'ils échouent, aucun APK n'est produit ni publié.
+        run: ./gradlew testReleaseUnitTest assembleRelease --no-daemon --stacktrace
+
+      - name: Rapport des tests (en cas d'échec)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-tests
+          path: app/build/reports/tests/
 
       - name: Préparer les fichiers
         run: |

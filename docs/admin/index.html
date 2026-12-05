@@ -161,7 +161,7 @@ async function dash() {
 }
 
 function reportCard(r) {
-  const voice = r.audio_path ? `<audio controls preload="none" src="${esc(SUPABASE_URL + '/storage/v1/object/public/voices/' + r.audio_path)}"></audio>` : '';
+  const voice = r.audio_path ? `<audio controls preload="none" data-voice="${esc(r.audio_path)}"></audio>` : '';
   return `<article class="card" data-id="${Number(r.id)}" data-t="${Number(r.threat_id)}">
     <div class="row"><span class="grow val">${esc(r.value)}</span>${chip(RST[r.status] || [r.status, 'c-blue'])}</div>
     <div class="meta">${esc(KIND[r.kind] || r.kind)} · ${esc(CAT[r.category] || r.category)} · ${esc(when(r.created_at))}</div>
@@ -184,6 +184,16 @@ async function mod() {
   ${list.length ? list.map(reportCard).join('') : '<p class="empty">Aucun signalement ici.</p>'}`;
   $('rst').value = st;
   $('rst').onchange = e => { view.dataset.rst = e.target.value; render(); };
+  signVoices();
+}
+
+// Les vocaux sont privés : liens d'écoute temporaires (1 h), délivrés seulement au modérateur connecté.
+async function signVoices() {
+  const els = [...view.querySelectorAll('audio[data-voice]')];
+  if (!els.length) return;
+  const { data, error } = await sb.storage.from('voices').createSignedUrls(els.map(e => e.dataset.voice), 3600);
+  if (error || !data) return;
+  data.forEach((d, i) => { if (d && d.signedUrl) els[i].src = d.signedUrl; });
 }
 
 view.addEventListener('click', e => {

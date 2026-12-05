@@ -32,7 +32,8 @@ import sn.cfc.sunuguard.shield.ApkWatcher
  *  3. Nouveau lecteur de notifications activé         -> alerte (vol des codes OTP).
  *  4. Nouvel administrateur de l'appareil             -> alerte (anti-désinstallation).
  *
- * Tout est local : rien n'est envoyé hors du téléphone.
+ * L'analyse est locale. Seuls sont envoyés au serveur CFC : l'état de licence (empreinte anonyme du téléphone),
+ * les signalements faits par l'utilisateur et, si la protection collective est active, les menaces détectées.
  */
 class ShieldService : Service() {
 
@@ -76,6 +77,7 @@ class ShieldService : Service() {
             if (ticks % 720 == 4L) sn.cfc.sunuguard.licence.Licence.pingAsync(this@ShieldService)
             if (ticks % 60 == 1L) runCatching { sn.cfc.sunuguard.forensic.BlackBox.archive(this@ShieldService) }
             if (ticks % 10 == 0L) runCatching { sn.cfc.sunuguard.net.NetLog.save(this@ShieldService) }
+            if (ticks % 60 == 9L && FirewallVpnService.running) runCatching { sn.cfc.sunuguard.net.PrivateDns.warnIfStrict(this@ShieldService) }
             if (ticks % 30 == 2L) sn.cfc.sunuguard.data.CommunityThreats.syncAsync(this@ShieldService, 25 * 60_000L)
             if (ticks % 30 == 7L) sn.cfc.sunuguard.data.Detections.flushAsync(this@ShieldService)
             if (ticks % 360 == 3L) sn.cfc.sunuguard.update.UpdateManager.checkAsync(this@ShieldService, notify = true)
