@@ -26,8 +26,6 @@ object ScamDatabase {
     // Listes personnelles de l'utilisateur (modifiables dans l'appli)
     private val userNumbers = linkedSetOf<String>()
     private val userDomains = linkedSetOf<String>()
-    // Domaines bloqués automatiquement par le détecteur de liens (liens piégés reçus)
-    private val autoDomains = linkedSetOf<String>()
     // Domaines issus des flux publics en ligne (URLhaus, hameçonnage) — voir ThreatFeeds
     private val feedDomains = HashSet<String>()
 
@@ -54,7 +52,6 @@ object ScamDatabase {
                 val o = JSONObject(raw)
                 o.optJSONArray("numbers")?.let { a -> for (i in 0 until a.length()) userNumbers.add(a.optString(i)) }
                 o.optJSONArray("domains")?.let { a -> for (i in 0 until a.length()) userDomains.add(a.optString(i)) }
-                o.optJSONArray("auto")?.let { a -> for (i in 0 until a.length()) autoDomains.add(a.optString(i)) }
             }
         }
         loadFeeds(context)
@@ -79,7 +76,7 @@ object ScamDatabase {
     @Synchronized
     fun stats() = Stats(
         scamNumbers.size + userNumbers.size,
-        scamDomains.size + c2Hosts.size + userDomains.size + autoDomains.size + feedDomains.size,
+        scamDomains.size + c2Hosts.size + userDomains.size + feedDomains.size,
         badApkHashes.size,
         badPackages.size
     )
@@ -91,21 +88,20 @@ object ScamDatabase {
         return CommunityThreats.phoneLoaded(raw)?.confirmed == true
     }
 
-    /** Vrai si l'hôte ou l'un de ses domaines parents est connu comme malveillant. */
-    fun isScamDomain(host: String?): Boolean {
-        val h = host?.lowercase()?.trim()?.trimEnd('.') ?: return false
-        if (h.isEmpty()) return false
-        synchronized(this) {
-            var cur = h
-            while (true) {
-                if (cur in scamDomains || cur in c2Hosts || cur in userDomains || cur in autoDomains || cur in feedDomains) return true
-                val dot = cur.indexOf('.')
-                if (dot < 0) break
-                cur = cur.substring(dot + 1)
-            }
-        }
-        // Liste de la communauté CFC (sites suspects ou confirmés).
-        return CommunityThreats.domainLoaded(h) != null
+    /**
+     * Vrai si ce domaine doit être BLOQUÉ : indicateur intégré, liste de l'utilisateur, flux public, ou menace
+     * CONFIRMÉE par CFC. Un domaine seulement « suspect » n'est jamais bloqué (voir [domainWarning]).
+     */
+    fun isScamDomain(host: String?): Boolean = domainVerdict(host) == TrustPolicy.Verdict.BLOCK
+
+    /** Vrai si le réseau CFC a signalé ce domaine comme suspect (non confirmé) : avertir, ne pas bloquer. */
+    fun domainWarning(host: String?): Boolean = domainVerdict(host) == TrustPolicy.Verdict.WARN
+
+    private fun domainVerdict(host: String?): TrustPolicy.Verdict = synchronized(this) {
+        TrustPolicy.domainVerdict(host,
+            own = { it in scamDomains || it in c2Hosts || it in userDomains },
+            feed = { it in feedDomains },
+            community = { CommunityThreats.domainStatus(it) })
     }
 
     fun isBadApkHash(sha256: String?): Boolean {
@@ -116,6 +112,7 @@ object ScamDatabase {
     fun isBadPackage(pkg: String?): Boolean {
         pkg ?: return false
         synchronized(this) { if (pkg in badPackages) return true }
+        if (TrustPolicy.isProtectedApp(pkg)) return false
         return CommunityThreats.appLoaded(pkg)?.confirmed == true
     }
 
@@ -147,21 +144,9 @@ object ScamDatabase {
         return added
     }
 
-    /** Ajout automatique d'un domaine piégé détecté dans un message (bloqué ensuite par le pare-feu). */
-    @Synchronized
-    fun addAutoDomain(context: Context, domain: String): Boolean {
-        val d = domain.lowercase().trim().trimEnd('.')
-        if (d.isEmpty() || !d.contains('.')) return false
-        val added = autoDomains.add(d)
-        if (added) persistUser(context)
-        return added
-    }
-
-    @Synchronized fun autoDomains(): List<String> = autoDomains.toList()
-
     @Synchronized
     fun removeUserDomain(context: Context, d: String) {
-        userDomains.remove(d); autoDomains.remove(d); persistUser(context)
+        userDomains.remove(d); persistUser(context)
     }
 
     /** Fusionne une charge JSON venue du serveur. */
@@ -197,7 +182,6 @@ object ScamDatabase {
         val o = JSONObject()
             .put("numbers", JSONArray(userNumbers.toList()))
             .put("domains", JSONArray(userDomains.toList()))
-            .put("auto", JSONArray(autoDomains.toList()))
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_USER, o.toString()).apply()
     }

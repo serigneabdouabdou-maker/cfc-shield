@@ -111,13 +111,15 @@ class ApkAnalyzer(private val context: Context) {
         packedPayload(file)?.let { score += 3; reasons += it }
 
         // --- Protection collective : déjà détecté sur d'autres téléphones
+        // « suspect » = simple avertissement (jamais DANGER à lui seul) ; seul « confirmé » pèse lourd.
+        val localScore = score
         sn.cfc.sunuguard.data.CommunityThreats.apk(context, hash)?.let { e ->
-            score += if (e.confirmed) 10 else 7
-            reasons += if (e.confirmed) "fichier confirmé comme malveillant par CFC" else "fichier détecté comme dangereux sur ${e.reporters.coerceAtLeast(3)} téléphones"
+            score += if (e.confirmed) 10 else 3
+            reasons += if (e.confirmed) "fichier confirmé comme malveillant par CFC" else "fichier signalé comme suspect par d'autres téléphones (non confirmé)"
         }
-        sn.cfc.sunuguard.data.CommunityThreats.app(context, pkg)?.let { e ->
-            score += if (e.confirmed) 10 else 6
-            reasons += if (e.confirmed) "application confirmée comme malveillante par CFC" else "application signalée par la protection collective"
+        if (!sn.cfc.sunuguard.data.TrustPolicy.isProtectedApp(pkg)) sn.cfc.sunuguard.data.CommunityThreats.app(context, pkg)?.let { e ->
+            score += if (e.confirmed) 10 else 3
+            reasons += if (e.confirmed) "application confirmée comme malveillante par CFC" else "application signalée comme suspecte par le réseau CFC (non confirmé)"
         }
 
         val level = when {
@@ -125,7 +127,8 @@ class ApkAnalyzer(private val context: Context) {
             score >= 4 -> ApkVerdict.Level.WARN
             else -> ApkVerdict.Level.SAFE
         }
-        if (level == ApkVerdict.Level.DANGER) {
+        // Seule l'analyse locale est renvoyée au serveur : jamais l'avis du réseau (sinon boucle d'auto-confirmation).
+        if (level == ApkVerdict.Level.DANGER && localScore >= 7) {
             val why = reasons.take(3).joinToString(" · ")
             sn.cfc.sunuguard.data.Detections.add(context, "apk", hash, true, why)
             if (!MoneyApps.isOfficial(pkg)) sn.cfc.sunuguard.data.Detections.add(context, "app", pkg, true, why)

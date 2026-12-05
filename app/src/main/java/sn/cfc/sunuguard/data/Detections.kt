@@ -10,7 +10,8 @@ import sn.cfc.sunuguard.net.CfcCloud
  * Protection collective : envoi automatique et anonyme des menaces détectées sur ce téléphone
  * (nom d'appli dangereuse, empreinte d'APK piégé, domaine d'un lien piégé).
  * Jamais de message, de numéro, d'URL complète ni d'identité. Désactivable dans « Ma licence ».
- * Quand le même indicateur est vu sur plusieurs téléphones, le serveur le bloque chez tout le monde.
+ * Ce sont des OBSERVATIONS non fiables : le serveur vérifie le téléphone, ignore le niveau annoncé et ne compte que les
+ * téléphones de confiance. Plusieurs observations → « suspect » (avertissement) ; seul un modérateur CFC peut confirmer.
  */
 object Detections {
 
@@ -30,6 +31,9 @@ object Detections {
         if (value.isNullOrBlank() || !enabled(ctx) || kind !in setOf("app", "apk", "domain")) return
         val v = value.trim().lowercase()
         if (v == ctx.packageName) return
+        // Mêmes règles que le serveur : jamais d'observation sur un site/appli officiel ou un nom trop générique.
+        if (kind == "domain" && (TrustPolicy.normalizeHost(v) == null || TrustPolicy.isProtectedDomain(TrustPolicy.normalizeHost(v)!!))) return
+        if (kind == "app" && TrustPolicy.isProtectedApp(v)) return
         val p = prefs(ctx)
         val key = "sent:$kind:$v"
         if (System.currentTimeMillis() - p.getLong(key, 0L) < RESEND_MS) return

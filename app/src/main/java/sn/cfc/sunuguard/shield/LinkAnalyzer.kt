@@ -1,6 +1,7 @@
 package sn.cfc.sunuguard.shield
 
 import sn.cfc.sunuguard.data.ScamDatabase
+import sn.cfc.sunuguard.data.TrustPolicy
 
 /** Verdict sur un lien reçu dans un message. */
 data class LinkVerdict(
@@ -8,7 +9,9 @@ data class LinkVerdict(
     val host: String,
     val level: Level,
     val reasons: List<String>,
-    val score: Int
+    val score: Int,
+    /** Score sans l'avis du réseau CFC : seule cette part peut être renvoyée au serveur comme observation. */
+    val localScore: Int = score
 ) {
     enum class Level { SAFE, WARN, DANGER }
 }
@@ -35,12 +38,8 @@ object LinkAnalyzer {
         "zip", "mov", "quest", "cyou", "bond", "tk", "ml", "ga", "cf", "gq", "site", "online", "store", "win", "vip"
     )
 
-    /** Domaines officiels (et leurs sous-domaines) à ne jamais signaler comme imitation. */
-    private val officialDomains = setOf(
-        "wave.com", "sendwave.com", "orange.sn", "orange.com", "orange-sonatel.com", "sonatel.sn", "orangemoney.sn",
-        "free.sn", "yas.sn", "expressotelecom.sn", "senelec.sn", "gouv.sn", "google.com", "youtube.com",
-        "whatsapp.com", "facebook.com", "wa.me", "t.me", "telegram.org", "apple.com", "microsoft.com"
-    )
+    /** Domaines officiels (et leurs sous-domaines) : jamais signalés comme imitation. Liste commune : TrustPolicy. */
+    private val officialDomains = TrustPolicy.OFFICIAL_DOMAINS
 
     private val brandTokens = listOf(
         "wave", "orangemoney", "orange-money", "omoney", "freemoney", "free-money", "wizall", "yas-money",
@@ -79,7 +78,12 @@ object LinkAnalyzer {
         val tld = labels.last()
         val path = url.lowercase().substringAfter(host, "")
 
+        var communityScore = 0
         if (ScamDatabase.isScamDomain(host)) { score += 10; reasons += "site connu comme malveillant" }
+        else if (ScamDatabase.domainWarning(host)) {
+            // « suspect » : avertissement seulement, jamais un blocage, et jamais renvoyé au serveur (pas de boucle).
+            score += 3; communityScore += 3; reasons += "signalé comme suspect par d'autres téléphones CFC (non confirmé)"
+        }
         if (sn.cfc.sunuguard.data.StalkerwareDb.isTrackerHost(host)) { score += 10; reasons += "serveur d'un logiciel de traque" }
 
         if (isOfficial(host)) {
@@ -112,6 +116,6 @@ object LinkAnalyzer {
             score >= 3 -> LinkVerdict.Level.WARN
             else -> LinkVerdict.Level.SAFE
         }
-        return LinkVerdict(url, host, level, reasons, score)
+        return LinkVerdict(url, host, level, reasons, score, score - communityScore)
     }
 }

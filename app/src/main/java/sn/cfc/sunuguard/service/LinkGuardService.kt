@@ -62,12 +62,15 @@ class LinkGuardService : NotificationListenerService() {
             if (recent.size > 200) recent.remove(recent.keys.first())
 
             if (v.level == LinkVerdict.Level.DANGER) {
-                val autoBlocked = ScamDatabase.addAutoDomain(this, v.host)
-                sn.cfc.sunuguard.data.Detections.add(this, "domain", v.host, true, v.reasons.take(3).joinToString(" · "))
-                sn.cfc.sunuguard.data.Detections.flushAsync(this)
+                // Une analyse locale ne bloque jamais seule : avertissement + observation envoyée au serveur
+                // (anonyme, vérifiée côté serveur). Le blocage vient d'un site confirmé par CFC ou choisi par l'utilisateur.
+                if (v.localScore >= 6) {
+                    sn.cfc.sunuguard.data.Detections.add(this, "domain", v.host, true, v.reasons.take(3).joinToString(" · "))
+                    sn.cfc.sunuguard.data.Detections.flushAsync(this)
+                }
                 val msg = "Lien reçu dans $appLabel : ${v.host}\n${v.reasons.joinToString(" · ")}.\n" +
-                    "N'ouvrez pas ce lien." + if (autoBlocked || ScamDatabase.isScamDomain(v.host))
-                    " Le pare-feu CFC-Shield le bloque désormais." else ""
+                    "N'ouvrez pas ce lien." + if (ScamDatabase.isScamDomain(v.host))
+                    " Le pare-feu CFC-Shield le bloque." else ""
                 EventLog.add(this, ShieldEvent.Kind.LINK, ShieldEvent.Severity.DANGER,
                     "Lien piégé dans $appLabel", "${v.host} — ${v.reasons.joinToString(" · ")}")
                 Notifier.critical(this, "Lien piégé reçu", msg, null, AlertActivity.KIND_LINK)

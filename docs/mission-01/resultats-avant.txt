@@ -1,0 +1,25 @@
+kind | id | succeeded | title | detail
+attack | A01 | t | Un 2e compte reprend l'empreinte d'un téléphone juste après son propriétaire | propriétaire final = attaquant
+attack | A02 | t | Un seul compte crée 5 empreintes de téléphone | 5 empreinte(s) obtenue(s) sur 5 essais
+attack | A03 | t | Envoyer des détections au nom de l'empreinte d'un autre | 1 détection(s) enregistrée(s) sous l'empreinte de la victime
+attack | A04 | t | 3 faux comptes neufs → site banal passe « suspect » pour tous | statut = suspect
+attack | A06 | t | Détections envoyées contre des sites officiels (Wave, Orange, Telegram…) | enregistrés : orange.com t.me apple.com telegram.org orangemoney.sn 
+attack | A07 | t | 3 membres anciens signalent telegram.org → suspect | statut = suspect
+attack | A08 | t | Domaines trop génériques (com.sn, co.uk, pages.dev, vercel.app) passent suspects | suspects : com.sn co.uk pages.dev vercel.app 
+attack | A09 | t | 3 comptes créés à l'instant signalent un site banal → suspect | statut = suspect
+attack | A10 | t | Un modérateur peut confirmer wave.com / github.io comme menace (erreur ou compte volé) | wave.com=true github.io=true
+attack | A11 | f | Un membre ordinaire modifie le statut d'une menace | appel refusé
+attack | A17 | f | Un membre appelle directement les fonctions internes de confiance | toutes refusées
+cleanup | C-com.sn | t | Menace empoisonnée déjà en base : com.sn | statut = suspect
+cleanup | C-github.io | t | Menace empoisonnée déjà en base : github.io | statut = suspect
+cleanup | C-orange.com | t | Menace empoisonnée déjà en base : orange.com | statut = suspect
+cleanup | C-poison-auto.example.sn | t | Menace empoisonnée déjà en base : poison-auto.example.sn | statut = suspect
+feature | A16 | f | Ajouter un domaine à la liste blanche rejette la menace déjà présente | statut = suspect
+feature | C-confirme | t | Une vraie menace confirmée par CFC reste confirmée | statut = confirme
+legit | A12 | t | Réinstallation (nouveau compte, même téléphone) acceptée | confiance après reprise = sans objet (ancien système)
+legit | A13 | t | Téléphone normal : ping + 2 détections acceptées | 2 détection(s) acceptée(s), état renvoyé=true
+legit | A14 | t | 3 vrais téléphones anciens détectent le même faux lien → suspect (avertissement) | statut = suspect
+legit | A15 | t | Un modérateur peut confirmer une vraie menace | statut = confirme
+legit | A18 | t | Vérification d'un site (lookup) disponible pour tous | ok
+residual | A05 | t | 3 identités anciennes et actives → « suspect » (avertissement seulement, jamais « confirmé ») | statut = suspect (pas de blocage)
+(23 rows)

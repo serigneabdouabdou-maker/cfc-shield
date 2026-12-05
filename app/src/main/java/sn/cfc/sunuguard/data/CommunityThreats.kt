@@ -14,6 +14,7 @@ import java.security.MessageDigest
 object CommunityThreats {
 
     data class Entry(val status: String, val category: String, val reporters: Int) {
+        /** Seul « confirme » (validé par un modérateur CFC) peut bloquer. « suspect » = avertissement. */
         val confirmed get() = status == "confirme"
     }
 
@@ -36,7 +37,6 @@ object CommunityThreats {
     // ------------------------------------------------------------------------------------------ consultation
 
     fun phone(ctx: Context, raw: String?): Entry? { ensureLoaded(ctx); return phoneLoaded(raw) }
-    fun domain(ctx: Context, host: String?): Entry? { ensureLoaded(ctx); return domainLoaded(host) }
 
     /** Versions sans contexte (liste déjà chargée par ScamDatabase.ensureLoaded). */
     fun phoneLoaded(raw: String?): Entry? {
@@ -45,19 +45,11 @@ object CommunityThreats {
         synchronized(this) { return phones[h] }
     }
 
-    fun domainLoaded(host: String?): Entry? {
-        var cur = host?.lowercase()?.trim()?.trimEnd('.')?.removePrefix("www.") ?: return null
-        synchronized(this) {
-            if (domains.isEmpty()) return null
-            while (cur.isNotEmpty()) {
-                domains[cur]?.let { return it }
-                val dot = cur.indexOf('.')
-                if (dot < 0) return null
-                cur = cur.substring(dot + 1)
-            }
-        }
-        return null
-    }
+    /** Entrée exacte pour ce nom de domaine (sans parcourir les parents : voir TrustPolicy.domainVerdict). */
+    fun domainEntry(host: String): Entry? = synchronized(this) { domains[host] }
+
+    /** Statut communautaire (« suspect » / « confirme ») d'un nom exact, ou null. */
+    fun domainStatus(host: String): String? = domainEntry(host)?.status
 
     fun app(ctx: Context, pkg: String?): Entry? { ensureLoaded(ctx); return appLoaded(pkg) }
 
@@ -122,6 +114,8 @@ object CommunityThreats {
                             else o.optString("value").takeIf { it.isNotBlank() && it != "null" }?.lowercase()
                         val map = mapFor(kind)
                         if (key == null || map == null) continue
+                        // Défense en profondeur : une liste empoisonnée ne peut pas viser un site officiel ou un nom générique.
+                        if (!TrustPolicy.acceptsCommunityKey(kind, key)) { map.remove(key); continue }
                         if (status == "suspect" || status == "confirme") {
                             val before = map[key]
                             map[key] = Entry(status, o.optString("category", "autre"), o.optInt("reporters"))
@@ -177,6 +171,7 @@ object CommunityThreats {
             file(ctx).takeIf { it.exists() }?.forEachLine { line ->
                 val c = line.split('\t')
                 if (c.size < 5) return@forEachLine
+                if (!TrustPolicy.acceptsCommunityKey(c[0], c[1])) return@forEachLine
                 mapFor(c[0])?.put(c[1], Entry(c[2], c[3], c[4].toIntOrNull() ?: 0))
             }
         }

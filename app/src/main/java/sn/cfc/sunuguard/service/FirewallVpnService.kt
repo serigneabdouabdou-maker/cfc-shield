@@ -157,6 +157,8 @@ class FirewallVpnService : VpnService() {
             Dns.nxdomain(query)?.let { write(out, Ipv4Udp.build(ip.dst, ip.src, 53, ip.srcPort, it)) }
             return
         }
+        // Politique MISSION 01 : seuls les sites confirmés par CFC, les indicateurs intégrés, les flux publics et les listes de
+        // l'utilisateur sont bloqués. Un site « suspect » ou jugé par une simple analyse locale n'est jamais bloqué ici.
         val malicious = ScamDatabase.isScamDomain(qname) || sn.cfc.sunuguard.data.StalkerwareDb.isTrackerHost(qname)
         val appBlocked = pkg != null && pkg in Prefs.netBlockedApps(this)
         if (uid >= 0) runCatching { NetLog.record(this, uid, qname, malicious || appBlocked) }
