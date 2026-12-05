@@ -39,3 +39,14 @@ Page web : `docs/admin/index.html`, publiée par GitHub Pages à l'adresse
 - Onglets : tableau de bord, signalements à modérer (numéro en clair, message, vocal), menaces, contestations,
   alertes CFC, télécommande (version distribuée, message d'accueil, version minimale, seuil « suspect »).
 - Toutes les actions passent par les fonctions `admin_*` du serveur, qui refusent tout compte non administrateur.
+
+## Protection collective (détections automatiques)
+
+- Chaque téléphone envoie automatiquement, sans donnée personnelle, les menaces qu'il détecte :
+  nom d'appli dangereuse, empreinte SHA-256 d'un APK piégé, domaine d'un lien piégé (`report_detections`).
+- Quand le même indicateur est détecté sur `auto_suspect_devices` téléphones différents (3 par défaut),
+  il passe « suspect » (`threats.source = auto`) et tous les téléphones le reçoivent : liens bloqués, APK refusés,
+  et alerte immédiate si l'appli est installée sur un téléphone.
+- `allowlist` : sites et applis officiels jamais bloqués automatiquement (Wave, Orange Money, WhatsApp, Google, gouv.sn…).
+  Le bouton « Fausse alerte » du tableau y ajoute une entrée et retire la menace partout.
+- Les numéros de téléphone ne sont jamais acceptés en automatique : seulement par signalement des membres.

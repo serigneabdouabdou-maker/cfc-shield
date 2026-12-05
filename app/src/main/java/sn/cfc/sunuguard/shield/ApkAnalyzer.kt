@@ -110,10 +110,26 @@ class ApkAnalyzer(private val context: Context) {
         // --- Structure : code principal minuscule + gros bloc chiffré = chargeur de malware
         packedPayload(file)?.let { score += 3; reasons += it }
 
+        // --- Protection collective : déjà détecté sur d'autres téléphones
+        sn.cfc.sunuguard.data.CommunityThreats.apk(context, hash)?.let { e ->
+            score += if (e.confirmed) 10 else 7
+            reasons += if (e.confirmed) "fichier confirmé comme malveillant par CFC" else "fichier détecté comme dangereux sur ${e.reporters.coerceAtLeast(3)} téléphones"
+        }
+        sn.cfc.sunuguard.data.CommunityThreats.app(context, pkg)?.let { e ->
+            score += if (e.confirmed) 10 else 6
+            reasons += if (e.confirmed) "application confirmée comme malveillante par CFC" else "application signalée par la protection collective"
+        }
+
         val level = when {
             score >= 7 -> ApkVerdict.Level.DANGER
             score >= 4 -> ApkVerdict.Level.WARN
             else -> ApkVerdict.Level.SAFE
+        }
+        if (level == ApkVerdict.Level.DANGER) {
+            val why = reasons.take(3).joinToString(" · ")
+            sn.cfc.sunuguard.data.Detections.add(context, "apk", hash, true, why)
+            if (!MoneyApps.isOfficial(pkg)) sn.cfc.sunuguard.data.Detections.add(context, "app", pkg, true, why)
+            sn.cfc.sunuguard.data.Detections.flushAsync(context)
         }
         return ApkVerdict(level, displayName, path, label, pkg, hash, reasons, score)
     }

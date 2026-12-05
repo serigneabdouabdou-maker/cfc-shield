@@ -131,6 +131,9 @@ fun LicenceScreen(onChanged: () -> Unit = {}) {
             }
         }
 
+        SectionTitle("Protection collective")
+        CollectiveCard()
+
         SectionTitle("Votre région")
         RegionPicker(onPicked = { onChanged() })
         Spacer(Modifier.height(24.dp))
@@ -178,6 +181,33 @@ fun LicenceGate(feature: String, onOpenLicence: () -> Unit, content: @Composable
                     Text("Acheter auprès de CFC")
                 }
             }
+        }
+    }
+}
+
+
+/** Réglage « Protection collective » : partage anonyme des menaces détectées. */
+@Composable
+private fun CollectiveCard() {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(sn.cfc.sunuguard.data.Detections.enabled(ctx)) }
+    ShieldCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Partager les menaces détectées", style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface)
+                    Text("Quand votre téléphone repère un APK piégé, une appli dangereuse ou un lien piégé, il prévient " +
+                        "le réseau CFC. Vu sur plusieurs téléphones, il est bloqué chez tout le monde.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                androidx.compose.material3.Switch(checked = on, onCheckedChange = {
+                    on = it; sn.cfc.sunuguard.data.Detections.setEnabled(ctx, it)
+                })
+            }
+            Text("Envoyé : nom de l'appli, empreinte du fichier ou nom du site. Jamais vos messages, vos numéros, " +
+                "vos contacts ni votre identité. ${sn.cfc.sunuguard.data.Detections.sentCount(ctx)} menace(s) partagée(s) par ce téléphone.",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

@@ -107,7 +107,7 @@ const REPO = 'serigneabdouabdou-maker/cfc-shield';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const CAT = {arnaque_wave:'Arnaque Wave / Orange Money',faux_agent:'Faux agent',faux_lien:'Faux lien / site',appli_espionne:'Appli espionne',faux_gain:'Faux gain / loterie',harcelement:'Harcèlement',autre:'Autre'};
-const KIND = {phone:'Numéro',domain:'Site',app:'Application',sms_sender:'Expéditeur SMS'};
+const KIND = {phone:'Numéro',domain:'Site',app:'Application',sms_sender:'Expéditeur SMS',apk:'Fichier APK'};
 const TST = {en_attente:['En attente','c-blue'],suspect:['Suspect','c-warn'],confirme:['Arnaque confirmée','c-red'],conteste:['Contesté (retiré)','c-ok'],rejete:['Rejeté (retiré)','c-ok']};
 const RST = {en_attente:['À modérer','c-blue'],publie:['Publié','c-ok'],rejete:['Rejeté','c-red']};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -154,6 +154,7 @@ async function dash() {
   <div class="kpis">${k(c.reports_pending, 'Signalements à modérer', true)}${k(c.disputes_new, 'Contestations à traiter', true)}
   ${k(c.threats_confirmed, 'Arnaques confirmées (bloquées)')}${k(c.threats_suspect, 'Suspects (avertissement)')}
   ${k(c.threats_waiting, 'En attente (moins de 3 signalements)')}${k(c.reports_today, 'Signalements sur 24 h')}
+  ${k(c.auto_suspects, 'Bloqués par la protection collective', true)}${k(c.detections_24h, 'Détections automatiques sur 24 h')}
   ${k(c.alerts_published, 'Alertes publiées')}</div>
   <div class="card"><h3>Comment ça marche</h3>
   <p class="meta">Un signalement n'apparaît dans le fil public qu'après « Publier ». Un numéro devient suspect automatiquement à 3 personnes différentes : les téléphones avertissent à l'appel. « Confirmer l'arnaque » le bloque sur tous les téléphones. « Retirer » l'enlève partout.</p></div>`;
@@ -196,6 +197,8 @@ view.addEventListener('click', e => {
     act(() => rpc('admin_ban_author', { p_report_id: id }), 'Auteur bloqué.'));
   if (a === 'tconf') act(() => rpc('admin_set_threat', { p_id: id, p_status: 'confirme', p_note: null }), 'Confirmé et bloqué partout.');
   if (a === 'tsus') act(() => rpc('admin_set_threat', { p_id: id, p_status: 'suspect', p_note: null }), 'Repassé en suspect.');
+  if (a === 'tallow') confirmBox(b, 'Ce site ou cette appli est sûr ? Il sera retiré partout et ne sera plus jamais bloqué automatiquement.', () =>
+    act(() => rpc('admin_allow', { p_threat_id: id, p_note: null }), 'Ajouté à la liste blanche et retiré de tous les téléphones.'));
   if (a === 'trem') act(() => rpc('admin_set_threat', { p_id: id, p_status: 'rejete', p_note: null }), 'Retiré de tous les téléphones.');
   if (a === 'dacc') act(() => rpc('admin_set_dispute', { p_id: id, p_status: 'accepte' }), 'Contestation acceptée : retiré partout.');
   if (a === 'dref') act(() => rpc('admin_set_dispute', { p_id: id, p_status: 'refuse' }), 'Contestation refusée.');
@@ -217,7 +220,7 @@ async function threats() {
   const st = view.dataset.tst || '', q = view.dataset.q || '';
   const list = await rpc('admin_threats', { p_status: st || null, p_search: q || null, p_limit: 200 });
   view.innerHTML = `<h2 class="sec">Liste des menaces</h2>
-  <div class="bar"><select id="tst"><option value="">Tous</option><option value="confirme">Confirmés</option><option value="suspect">Suspects</option><option value="en_attente">En attente</option><option value="rejete">Retirés</option><option value="conteste">Contestés</option></select>
+  <div class="bar"><select id="tst"><option value="">Tous</option><option value="suspect">Suspects (dont détections automatiques)</option><option value="confirme">Confirmés</option><option value="en_attente">En attente</option><option value="rejete">Retirés</option><option value="conteste">Contestés</option></select>
   <input id="tq" type="search" placeholder="Chercher un numéro ou un site" value="${esc(q)}"><button id="tgo">Chercher</button></div>
   <details class="card"><summary><b>Ajouter une arnaque confirmée</b></summary>
     <form id="addT"><div class="grid2"><div><label class="f" for="ak">Type</label><select id="ak">${Object.entries(KIND).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div>
@@ -227,11 +230,12 @@ async function threats() {
     <div class="acts"><button class="bad" type="submit">Bloquer sur tous les téléphones</button></div></form></details>
   ${list.length ? list.map(t => `<article class="card" data-id="${Number(t.id)}">
     <div class="row"><span class="grow val">${esc(t.value || t.display)}</span>${chip(TST[t.status] || [t.status, 'c-blue'])}</div>
-    <div class="meta">${esc(KIND[t.kind] || t.kind)} · ${esc(CAT[t.category] || t.category)} · ${Number(t.reporters)} personne(s) · ${Number(t.reports)} signalement(s) · vu le ${esc(when(t.last_seen))}</div>
+    <div class="meta">${esc(KIND[t.kind] || t.kind)} · ${esc(CAT[t.category] || t.category)} · ${t.source === 'auto' ? `<b>détecté automatiquement sur ${Number(t.auto_devices)} téléphone(s)</b>` : `${Number(t.reporters)} personne(s) · ${Number(t.reports)} signalement(s)`} · vu le ${esc(when(t.last_seen))}</div>
     ${t.moderator_note ? `<div class="quote">${esc(t.moderator_note)}</div>` : ''}
     <div class="acts">${t.status !== 'confirme' ? '<button class="bad" data-a="tconf">Confirmer</button>' : ''}
     ${t.status === 'confirme' ? '<button data-a="tsus">Repasser en suspect</button>' : ''}
-    ${!['rejete', 'conteste'].includes(t.status) ? '<button data-a="trem">Retirer</button>' : ''}</div></article>`).join('') : '<p class="empty">Aucune menace.</p>'}`;
+    ${!['rejete', 'conteste'].includes(t.status) ? '<button data-a="trem">Retirer</button>' : ''}
+    ${['domain', 'app', 'apk'].includes(t.kind) && t.status !== 'rejete' ? '<button data-a="tallow">Fausse alerte (liste blanche)</button>' : ''}</div></article>`).join('') : '<p class="empty">Aucune menace.</p>'}`;
   $('tst').value = st;
   $('tst').onchange = e => { view.dataset.tst = e.target.value; render(); };
   const go = () => { view.dataset.q = $('tq').value.trim(); render(); };

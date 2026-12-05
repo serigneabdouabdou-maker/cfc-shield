@@ -73,6 +73,10 @@ class SecurityAuditor(private val context: Context) {
         findings += auditDeviceAdmins()
         val (appFindings, scanned) = auditInstalledApps()
         findings += appFindings
+        appFindings.filter { it.level == Finding.Level.DANGER && it.pkg != null && !isSystemPackage(it.pkg) }.forEach {
+            sn.cfc.sunuguard.data.Detections.add(context, "app", it.pkg, true, it.title)
+        }
+        sn.cfc.sunuguard.data.Detections.flushAsync(context)
         findings += auditSystem()
 
         val dangers = findings.count { it.level == Finding.Level.DANGER }

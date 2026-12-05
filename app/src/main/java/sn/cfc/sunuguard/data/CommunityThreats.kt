@@ -21,6 +21,7 @@ object CommunityThreats {
     private val domains = HashMap<String, Entry>()
     private val apps = HashMap<String, Entry>()
     private val senders = HashMap<String, Entry>()
+    private val apks = HashMap<String, Entry>()
     private var loaded = false
     @Volatile private var syncing = false
 
@@ -65,6 +66,12 @@ object CommunityThreats {
         synchronized(this) { return apps[pkg.lowercase()] }
     }
 
+    fun apk(ctx: Context, sha256: String?): Entry? {
+        sha256 ?: return null
+        ensureLoaded(ctx)
+        synchronized(this) { return apks[sha256.lowercase()] }
+    }
+
     fun sender(ctx: Context, name: String?): Entry? {
         val n = name?.lowercase()?.filterNot { it.isWhitespace() } ?: return null
         ensureLoaded(ctx)
@@ -102,6 +109,7 @@ object CommunityThreats {
             val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             var since = p.getString("since", null)
             var changed = 0
+            val newApps = mutableListOf<String>()
             for (page in 0 until 20) {
                 val arr = CfcCloud.threatsSince(since)
                 synchronized(this) {
@@ -114,9 +122,11 @@ object CommunityThreats {
                             else o.optString("value").takeIf { it.isNotBlank() && it != "null" }?.lowercase()
                         val map = mapFor(kind)
                         if (key == null || map == null) continue
-                        if (status == "suspect" || status == "confirme")
+                        if (status == "suspect" || status == "confirme") {
+                            val before = map[key]
                             map[key] = Entry(status, o.optString("category", "autre"), o.optInt("reporters"))
-                        else map.remove(key)
+                            if (kind == "app" && (before == null || before.status != status)) newApps += key
+                        } else map.remove(key)
                         changed++
                     }
                 }
@@ -124,9 +134,26 @@ object CommunityThreats {
             }
             p.edit().putString("since", since).putLong("synced_at", System.currentTimeMillis()).apply()
             save(ctx)
+            alertInstalled(ctx, newApps)
             return changed
         } finally {
             syncing = false
+        }
+    }
+
+    /** Une appli installée sur CE téléphone vient d'être signalée par le réseau CFC : alerte immédiate. */
+    private fun alertInstalled(ctx: Context, pkgs: List<String>) {
+        if (pkgs.isEmpty()) return
+        val pm = ctx.packageManager
+        pkgs.filter { p -> p != ctx.packageName && runCatching { pm.getPackageInfo(p, 0) }.isSuccess }.forEach { p ->
+            val e = synchronized(this) { apps[p] } ?: return@forEach
+            val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString() }.getOrDefault(p)
+            val how = if (e.confirmed) "confirmée comme malveillante par CFC" else "détectée comme dangereuse sur plusieurs téléphones du réseau CFC"
+            EventLog.add(ctx, ShieldEvent.Kind.APP, ShieldEvent.Severity.DANGER, "Appli dangereuse installée : $label",
+                "$p — $how.")
+            sn.cfc.sunuguard.Notifier.critical(ctx, "Appli dangereuse sur votre téléphone",
+                "« $label » vient d'être $how. Désinstallez-la maintenant et n'ouvrez pas Wave ou Orange Money avant.",
+                p, sn.cfc.sunuguard.AlertActivity.KIND_APP)
         }
     }
 
@@ -137,7 +164,7 @@ object CommunityThreats {
     }
 
     private fun mapFor(kind: String) = when (kind) {
-        "phone" -> phones; "domain" -> domains; "app" -> apps; "sms_sender" -> senders; else -> null
+        "phone" -> phones; "domain" -> domains; "app" -> apps; "sms_sender" -> senders; "apk" -> apks; else -> null
     }
 
     // ------------------------------------------------------------------------------------------ stockage local
@@ -159,7 +186,7 @@ object CommunityThreats {
     private fun save(ctx: Context) {
         runCatching {
             file(ctx).bufferedWriter().use { w ->
-                listOf("phone" to phones, "domain" to domains, "app" to apps, "sms_sender" to senders).forEach { (k, m) ->
+                listOf("phone" to phones, "domain" to domains, "app" to apps, "sms_sender" to senders, "apk" to apks).forEach { (k, m) ->
                     m.forEach { (key, e) -> w.write("$k\t$key\t${e.status}\t${e.category}\t${e.reporters}\n") }
                 }
             }

@@ -63,6 +63,8 @@ class LinkGuardService : NotificationListenerService() {
 
             if (v.level == LinkVerdict.Level.DANGER) {
                 val autoBlocked = ScamDatabase.addAutoDomain(this, v.host)
+                sn.cfc.sunuguard.data.Detections.add(this, "domain", v.host, true, v.reasons.take(3).joinToString(" · "))
+                sn.cfc.sunuguard.data.Detections.flushAsync(this)
                 val msg = "Lien reçu dans $appLabel : ${v.host}\n${v.reasons.joinToString(" · ")}.\n" +
                     "N'ouvrez pas ce lien." + if (autoBlocked || ScamDatabase.isScamDomain(v.host))
                     " Le pare-feu CFC-Shield le bloque désormais." else ""

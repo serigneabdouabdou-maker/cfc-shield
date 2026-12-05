@@ -77,6 +77,7 @@ class ShieldService : Service() {
             if (ticks % 60 == 1L) runCatching { sn.cfc.sunuguard.forensic.BlackBox.archive(this@ShieldService) }
             if (ticks % 10 == 0L) runCatching { sn.cfc.sunuguard.net.NetLog.save(this@ShieldService) }
             if (ticks % 30 == 2L) sn.cfc.sunuguard.data.CommunityThreats.syncAsync(this@ShieldService, 25 * 60_000L)
+            if (ticks % 30 == 7L) sn.cfc.sunuguard.data.Detections.flushAsync(this@ShieldService)
             if (ticks % 360 == 3L) sn.cfc.sunuguard.update.UpdateManager.checkAsync(this@ShieldService, notify = true)
             handler.postDelayed(this, 60_000L)
         }
