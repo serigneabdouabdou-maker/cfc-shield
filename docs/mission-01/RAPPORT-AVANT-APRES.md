@@ -9,7 +9,7 @@ Branche : `mission-01-protection-collective` · Base : CFC-Shield 0.8.117 · **R
   Deux bases identiques sont construites à partir des 7 migrations existantes + des données « empoisonnées » (faux suspects sur `orange.com`, `github.io`, `com.sn`…) :
   **AVANT** = état actuel, **APRÈS** = état actuel + `20261205120000_cfc_collective_hardening.sql`.
   Les mêmes 20 scénarios tournent sur les deux.
-- Android : tests JUnit purs (`TrustPolicyTest`, 17 tests). **Exécutés ici : 17/17 réussis.** La suite Gradle complète (les 23 anciens tests + ces 17) n'a pas pu tourner ici (pas d'accès réseau pour Gradle) : elle tournera sur GitHub après envoi de la branche (nouveau workflow `tests-branches.yml`, sans clé, sans publication).
+- Android : tests JUnit purs (`TrustPolicyTest`, 17 tests). **Exécutés ici : 17/17 réussis.** La suite Gradle complète (anciens tests + `TrustPolicyTest`, avec compilation de toute l'appli) a ensuite tourné sur GitHub (workflow `tests-branches.yml`, sans clé ni publication) : **BUILD SUCCESSFUL** (un premier essai a échoué sur un incident réseau de résolution de plugin, avant tout test ; relancé, il passe).
 
 ## 2. Ce qui a été examiné, élément par élément
 
