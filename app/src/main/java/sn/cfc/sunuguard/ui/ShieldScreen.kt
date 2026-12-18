@@ -47,6 +47,8 @@ import sn.cfc.sunuguard.data.ScamDatabase
 import sn.cfc.sunuguard.data.ShieldEvent
 import sn.cfc.sunuguard.shield.ApkVerdict
 import sn.cfc.sunuguard.shield.ApkWatcher
+import sn.cfc.sunuguard.shield.DeepLinkScan
+import sn.cfc.sunuguard.shield.DeepReport
 import sn.cfc.sunuguard.shield.LinkAnalyzer
 import sn.cfc.sunuguard.shield.LinkVerdict
 import sn.cfc.sunuguard.shield.UriScan
@@ -61,6 +63,8 @@ fun ShieldScreen(status: Protection.Status, tick: Int, onOpenActivation: () -> U
     var link by remember { mutableStateOf("") }
     var linkVerdict by remember { mutableStateOf<LinkVerdict?>(null) }
     var linkChecked by remember { mutableStateOf(false) }
+    var deep by remember { mutableStateOf<DeepReport?>(null) }
+    var deepLoading by remember { mutableStateOf(false) }
     val events = remember(tick, apkVerdict) { EventLog.byKind(ctx, ShieldEvent.Kind.FILE, ShieldEvent.Kind.LINK) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -139,7 +143,7 @@ fun ShieldScreen(status: Protection.Status, tick: Int, onOpenActivation: () -> U
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
-                        value = link, onValueChange = { link = it; linkChecked = false },
+                        value = link, onValueChange = { link = it; linkChecked = false; deep = null },
                         label = { Text("Vérifier un lien") },
                         placeholder = { Text("collez un lien reçu") },
                         singleLine = true,
@@ -151,6 +155,7 @@ fun ShieldScreen(status: Protection.Status, tick: Int, onOpenActivation: () -> U
                         linkVerdict = LinkAnalyzer.analyzeText(link).maxByOrNull { it.score }
                             ?: LinkAnalyzer.analyzeUrl(link.trim())
                         linkChecked = true
+                        deep = null
                     }) { Icon(Icons.Filled.Search, contentDescription = "Vérifier le lien") }
                 }
                 if (linkChecked) {
@@ -164,6 +169,29 @@ fun ShieldScreen(status: Protection.Status, tick: Int, onOpenActivation: () -> U
                             sn.cfc.sunuguard.net.CfcCloud.reportAsync(ctx, "domain", v.host, "faux_lien")
                             onChanged()
                         }
+                    }
+                    if (v != null) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                deepLoading = true; deep = null
+                                scope.launch {
+                                    deep = withContext(Dispatchers.IO) { DeepLinkScan.scan(v.url) }
+                                    deepLoading = false
+                                }
+                            },
+                            enabled = !deepLoading,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) { Text(if (deepLoading) "Lecture en cours…" else "Analyse approfondie (lecture sûre)") }
+                        if (deepLoading) {
+                            Spacer(Modifier.height(8.dp))
+                            CircularProgressIndicator(Modifier.size(24.dp))
+                        }
+                        deep?.let { Spacer(Modifier.height(10.dp)); DeepReportCard(it) }
+                        if (deep == null && !deepLoading) Text(
+                            "Le lien est lu sur ce téléphone comme un simple texte, sans l'ouvrir ni exécuter la page. Le site voit votre connexion : à utiliser seulement si besoin.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp))
                     }
                 }
             }
@@ -227,7 +255,7 @@ private fun LinkVerdictCard(v: LinkVerdict, onBlock: () -> Unit) {
 }
 
 @Composable
-private fun VerdictBox(level: Level, chip: String, title: String, body: String) {
+internal fun VerdictBox(level: Level, chip: String, title: String, body: String) {
     androidx.compose.material3.Surface(shape = RoundedCornerShape(12.dp), color = levelContainer(level)) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

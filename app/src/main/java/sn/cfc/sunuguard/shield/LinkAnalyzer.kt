@@ -62,7 +62,7 @@ object LinkAnalyzer {
         return h.trimEnd('.').ifEmpty { null }
     }
 
-    private fun isOfficial(host: String) = officialDomains.any { host == it || host.endsWith(".$it") }
+    internal fun isOfficial(host: String) = officialDomains.any { host == it || host.endsWith(".$it") }
 
     fun analyzeText(text: String): List<LinkVerdict> {
         val lower = text.lowercase()

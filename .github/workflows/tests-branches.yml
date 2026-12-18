@@ -1,0 +1,32 @@
+name: Tests des branches
+
+# Lance uniquement les tests automatiques sur les branches de travail.
+# Aucune clé de signature, aucun secret, AUCUNE publication : sans risque pour les clients.
+
+on:
+  push:
+    branches-ignore: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+      - run: gradle wrapper --gradle-version 8.7
+      - run: ./gradlew testReleaseUnitTest --no-daemon --stacktrace
+      - name: Rapport des tests (en cas d'échec)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-tests
+          path: app/build/reports/tests/
