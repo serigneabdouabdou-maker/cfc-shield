@@ -40,7 +40,10 @@ object DeepLinkScan {
     private const val TIMEOUT_READ = 8_000
 
     fun scan(rawUrl: String): DeepReport {
-        val first = LinkAnalyzer.analyzeUrl(rawUrl.trim())          // avis rapide sur l'adresse elle-même
+        val first = LinkAnalyzer.analyzeUrl(rawUrl.trim())          // avis rapide sur l'adresse elle-même (peut être nul)
+        val firstReasons: List<String> = first?.reasons ?: emptyList()
+        val firstScore: Int = first?.score ?: 0
+        val firstLevel = first?.level ?: LinkVerdict.Level.SAFE
         val start = normalizeStart(rawUrl)
         val hops = mutableListOf<Hop>()
         val notes = mutableListOf<String>()
@@ -50,7 +53,7 @@ object DeepLinkScan {
         var finalUrl: String? = null
         var error: String? = null
 
-        if (start == null) return DeepReport(rawUrl, hops, null, null, null, null, first.level, first.reasons,
+        if (start == null) return DeepReport(rawUrl, hops, null, null, null, null, firstLevel, firstReasons,
             listOf("Adresse non valide : seules les adresses http et https sont lues."), "adresse invalide")
 
         var cur: String = start
@@ -116,8 +119,8 @@ object DeepLinkScan {
         }
 
         // ---- verdict : avis sur l'adresse + ce qu'on a vu dans la page
-        val reasons = first.reasons.toMutableList()
-        var score = first.score
+        val reasons = firstReasons.toMutableList()
+        var score = firstScore
         extra.forEach { (p, t) -> score += p; reasons += t }
         page?.findings?.forEach { f -> if (f.points > 0) { score += f.points; reasons += f.text } else notes += f.text }
         cert?.let { c -> if (c.ageDays in 0..13) { score += 2; reasons += "certificat de sécurité créé il y a ${c.ageDays} jour(s) seulement" } }
